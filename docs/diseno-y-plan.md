@@ -1,0 +1,240 @@
+# Aldea de Papel: diseño y plan inicial
+
+Estado: propuesta para revisar en esta PR. No autoriza implementar el juego.
+Inspiración: Patrician III y Cultures 2; no pretende reproducir todos sus sistemas.
+
+## 1. Requisitos y decisiones propuestas
+
+Requisitos expresados por el usuario:
+
+- Gestión de un asentamiento con población autónoma, sin órdenes individuales constantes.
+- Producción, consumo y comercio útil entre poblaciones con capacidades distintas.
+- Necesidades y vivienda que condicionan prosperidad y crecimiento.
+- Estética de papel cuadriculado con dibujos o iconos esquemáticos.
+- Primero una simulación observable con controles mínimos; después un prototipo interactivo.
+- Explicar producción, escasez, intercambios y causas de los cambios demográficos.
+- Alcance asumible para una persona con ayuda de IA. Esta entrega es solo documentación.
+
+Estas cinco elecciones cambian el alcance y siguen siendo propuestas, no respuestas confirmadas:
+
+| Pregunta | Recomendación inicial | Motivo |
+| --- | --- | --- |
+| ¿Individuos o población agregada? | Un grupo agregado por asentamiento; fichas visuales más adelante. | Comprobar decisiones económicas antes de añadir agendas individuales. |
+| ¿Qué espacio se simula? | Red regional de tres nodos; cuadrícula local en una fase posterior. | Separar comercio de logística local. |
+| ¿Trueque o moneda? | Moneda común, una tesorería por asentamiento y precios acotados. | Hacer visibles el coste de importar y los ingresos por exportar. |
+| ¿Qué modelo de tiempo? | Ticks discretos, con pausa, paso y velocidades. | Reproducir y comparar escenarios. Un tick no tiene aún equivalencia histórica. |
+| ¿Qué plataforma? | Web local, TypeScript + Vite y SVG/HTML. | Facilitar inspección, ajustes y pruebas sin instalar un motor. |
+
+La revisión de esta PR permite discutir estas elecciones; no debe atribuirlas retrospectivamente al usuario.
+Si cambia alguna, se actualizan aquí sus consecuencias antes de implementar la fase afectada.
+
+## 2. Concepto y bucle
+
+El jugador administra una aldea especializada dentro de una región interdependiente.
+Decide infraestructura, reparto del trabajo y reglas comerciales; la simulación ejecuta las tareas.
+
+1. Observar existencias, cobertura de alimento, empleo, vivienda, rutas y tesorería.
+2. Identificar una causa: falta de trabajadores, insumos, capacidad comercial o compradores solventes.
+3. Cambiar una prioridad, una reserva comercial o, más adelante, construir un edificio.
+4. Avanzar el tiempo y comparar producción, consumo, entregas y satisfacción.
+
+Ejemplo: priorizar la panadería aumenta el pan exportable, pero resta trabajo a la tala.
+Una reserva de alimento demasiado baja permite financiar herramientas a costa del margen alimentario.
+La interfaz debe explicar ambos efectos con cifras y motivos.
+
+## 3. Sistemas mínimos y autonomía
+
+| Sistema | Regla inicial propuesta | Relación principal |
+| --- | --- | --- |
+| Población | Contador agregado; capacidad laboral fija por habitante en el prototipo. | Consume y limita los puestos ocupados. Sin edades ni familias. |
+| Trabajo | Prioridades de sector y desempate estable por identificador de edificio. | Asignación automática sin superar población ni puestos disponibles. |
+| Necesidades | Pan para subsistencia; sal y herramientas para prosperidad. Vivienda como capacidad, no bien consumible. | Registrar cobertura efectivamente consumida, no solo stock instantáneo. |
+| Producción | Recetas con insumos, puestos y rendimiento por bioma. | Solo produce si caben los resultados y existen insumos suficientes. |
+| Almacén | Stock compartido por asentamiento y capacidad total finita. | Bloquea producción o nuevos despachos que excedan capacidad; las llegadas tienen espacio reservado. |
+| Transporte | Al principio, interno instantáneo; entre pueblos, carga limitada y demora. | La mercancía en tránsito queda fuera del stock utilizable. |
+| Comercio | Reglas persistentes con reservas, límites de precio y dinero disponible. | Redistribuye bienes y moneda; no crea ninguno. |
+| Crecimiento | Inmigración/emigración abstractas con persistencia y límites. | Cambia consumo y fuerza laboral; exige capacidad real para sostenerlos. |
+
+Control directo posterior: construir/demoler, configurar rutas y controlar el reloj.
+Por políticas: prioridades laborales, reservas, objetivos de importación y precios límite.
+Autónomo: asignaciones, producción, consumo, viajes, transacciones y evolución de población.
+Los vecinos usan las mismas reglas y políticas iniciales fijas; no necesitan planificador de construcción.
+El reparto laboral sigue prioridades sin anticipar insumos ni espacio: un puesto asignado puede quedar parado,
+con el motivo visible; no hay reasignación oportunista dentro del tick.
+En la fase observable los tres pueblos son autónomos; en la interactiva el jugador gestiona Valle Verde.
+
+Las fichas visuales futuras representan actividad agregada: no almacenan bienes ni determinan producción.
+La primera cuadrícula sirve para colocar edificios; penalizaciones por distancia quedan fuera del mínimo observable.
+Así se evita presentar desplazamientos decorativos como una logística individual real.
+
+## 4. Economía inicial
+
+Se proponen seis bienes y dos recetas de transformación. Cantidades y duraciones se calibrarán, no son balance validado.
+
+| Bien | Obtención | Uso |
+| --- | --- | --- |
+| Grano | Granja | Panadería |
+| Pan | Grano → pan | Alimento indispensable |
+| Madera | Tala | Construcción posterior y herrería |
+| Hierro | Mina | Herrería |
+| Herramientas | Hierro + madera → herramientas | Consumo lento de prosperidad; sin bonus productivo inicial |
+| Sal | Salina | Consumo lento de prosperidad |
+
+Una unidad de pan cubre una unidad configurable de demanda alimentaria.
+Sal y herramientas no sustituyen alimento. Su ausencia frena prosperidad, sin causar hambre por sí sola.
+No se añaden mantenimiento de edificios, combustible ni otras cadenas al primer experimento.
+Edificios previstos: vivienda, almacén, granja, panadería, tala, mina, salina y herrería (ocho tipos regionales).
+Las rutas son una capacidad del asentamiento; no requieren otro edificio en esta fase.
+
+| Asentamiento | Grano | Madera | Sal | Hierro | Intercambio esperado |
+| --- | --- | --- | --- | --- | --- |
+| Valle Verde, llanura | Alto | Medio | Ausente | Ausente | Exporta pan; importa sal y herramientas. |
+| Puerto Blanco, costa | Bajo | Bajo | Alto | Ausente | Exporta sal; importa pan y herramientas. |
+| Pico Gris, montaña | Bajo | Alto | Ausente | Alto | Exporta herramientas; importa pan y sal. |
+
+Cada pueblo dispone de panadería; Pico Gris concentra la herrería inicial.
+La disponibilidad del recurso limita extracción; la manufactura requiere insumos, no una prohibición arbitraria por bioma.
+Se probará una capacidad alimentaria local reducida en costa y montaña: no se presupone que alcance para su población inicial.
+Todos empiezan con reservas y tesorería declaradas para cubrir la puesta en marcha de las rutas.
+La región inicial tiene tres rutas bidireccionales, una por cada pareja de pueblos.
+Los biomas bastan para validar especialización. Facciones, estratos, estaciones y eventos quedan para después.
+
+## 5. Reglas económicas que evitan ambigüedades
+
+Propuesta de contrato para especificar y probar antes de la simulación regional:
+
+- Una moneda regional y tesorerías agregadas. Sin salarios, mercado doméstico ni comerciante externo.
+- La ruta es transporte compartido: un comprador paga al vendedor al despachar una entrega.
+  El comprador es dueño de la carga en tránsito. La llegada no vuelve a cobrar.
+- Reservar espacio en destino al despachar; esa capacidad no puede ocuparla otra entrega ni la producción local.
+- Las recetas se validan y aplican como operaciones atómicas: stock total − insumos + resultados
+  + espacio reservado ≤ capacidad. Los insumos deben estar disponibles antes de ejecutar la operación.
+- En la fase interactiva se rechaza cualquier demolición que deje la capacidad por debajo del stock
+  más el espacio reservado para cargas en tránsito; las reservas de entrega siguen garantizadas.
+- Un único objetivo de stock por pueblo y bien sirve para cotizar y para importar. La reserva es independiente
+  y solo protege existencias frente a exportaciones. La demanda pendiente de importación es
+  max(0, objetivo − stock actual − cargas compradas en tránsito), evitando pedidos duplicados.
+  Un pueblo no ofrece un bien mientras tenga demanda pendiente de importarlo.
+- Cantidad enviada limitada por excedente sobre reserva del vendedor, objetivo del comprador,
+  dinero, capacidad de carga y espacio libre no reservado en destino.
+- Reservas de alimento expresadas en ticks de consumo y recalculadas con la población actual.
+  No se exporta alimento protegido; para otras materias también existen reservas configurables.
+- Cada tick se calculan cotizaciones tras aplicar órdenes y antes de recibir cargas, producir o consumir.
+  Precio = base × clamp(objetivo / max(stock, ε), mínimo, máximo), con objetivo positivo y ε positivo.
+  Los límites son multiplicadores positivos configurables; los valores concretos quedan pendientes de calibración.
+  Un precio alto expresa escasez, no poder adquisitivo.
+- El precio de transacción es la cotización del vendedor, si cumple los límites de ambas partes.
+  Se fija para toda esa carga al despachar. No hay arbitraje automático por diferencias de precio.
+- Cada ruta permite como máximo un despacho por tick y por sentido, con capacidad total compartida entre
+  los bienes de ese despacho y demora fija positiva. Ambos sentidos son independientes; no se simulan vehículos
+  ocupados ni viajes de retorno. La capacidad es caudal, no tamaño de flota.
+  Al competir por recursos se usa orden estable de rutas y bienes. En el mínimo no hay costes de viaje
+  ni pérdidas. El orden y sus posibles sesgos se inspeccionarán.
+- No se crean préstamos, subsistencia gratuita ni rescates automáticos para ocultar un bloqueo.
+  Si falta liquidez, se registra y se permite reiniciar o ajustar el escenario de prueba.
+
+La moneda total se conserva y las exportaciones deben financiar las importaciones a largo plazo.
+Reservas iniciales solo amortiguan el arranque: comprobar también flujos comerciales netos y tesorerías por pueblo.
+El valor de las ventas de sal de Puerto Blanco y de herramientas de Pico Gris debe cubrir sus importaciones
+recurrentes: el precio por unidad de esos bienes lentos debe compensar el volumen de pan importado.
+No se presupone que los precios acotados garanticen este cierre. Si no cabe dentro de sus límites,
+se revisarán demanda, capacidades o grafo de intercambio antes de añadir crédito.
+La economía es cerrada respecto a bienes comerciales y moneda; la inmigración representa un exterior abstracto.
+
+## 6. Necesidades, crecimiento y límites
+
+Mostrar por separado cobertura de pan, vivienda, sal y herramientas; un índice agregado nunca debe ocultar hambre.
+Usar una ventana configurable de ticks para suavizar cobertura y evitar oscilaciones por entregas puntuales.
+El crecimiento exige simultáneamente alimento cubierto, plaza libre y cobertura sostenida de bienes de prosperidad.
+Un acumulador avanza mientras se cumplen esas condiciones; si dejan de cumplirse, se reinicia.
+Al alcanzar el umbral, entra un habitante y se reinicia. No se acumulan llegadas detrás de un límite de vivienda.
+
+El déficit alimentario sostenido activa un acumulador separado de emigración, reiniciado al recuperarse.
+La falta de sal o herramientas por sí sola no expulsa habitantes.
+Con población cero, el estado es terminal para ese asentamiento: no produce ni vuelve a crecer.
+La cobertura sin demanda se muestra como «no aplicable», evitando dividir por cero.
+Las entregas ya compradas se reciben y contabilizan, pero no se despachan nuevas operaciones con ese pueblo.
+Las ventanas y umbrales se definirán en configuración durante la fase básica y se probarán con escenarios concretos.
+
+En la simulación observable la vivienda y los puestos son fijos: el crecimiento tiene un techo explícito.
+En la fase interactiva, espacio y emplazamientos productivos finitos limitan ampliaciones; viviendas y edificios cuestan recursos.
+Un almacén lleno limita stock, pero por sí solo no limita población. No se afirma lo contrario.
+
+## 7. Observabilidad y contrato de simulación
+
+Orden propuesto del tick: aplicar órdenes válidas → cotizar → recibir cargas → asignar trabajo
+→ producir → consumir → evaluar población → despachar nuevas cargas → registrar balances.
+Las cotizaciones se mantienen durante el tick; llegadas y producción se reflejan en las del siguiente.
+El estado usado para cotizar incluye las órdenes válidas de ese tick.
+Las entregas recién despachadas solo pueden llegar en ticks posteriores.
+Toda modificación registra su causa y cantidad. Los desempates deben ser estables para repetir escenarios.
+
+Cada inspector muestra:
+
+- Stock inicial + producción + llegadas − insumos de recetas − consumo doméstico − salidas − construcción = stock final.
+- Carga en tránsito, capacidad reservada y fecha de llegada.
+- Tesorería inicial + ventas − compras = tesorería final.
+- Trabajadores disponibles/asignados, producción posible/real y motivo de parada, incluido espacio reservado por cargas en tránsito.
+- Cobertura de necesidades, plazas libres y condición que permite o bloquea crecimiento.
+- Importaciones no realizadas y motivo: dinero, vendedor, reserva, precio, ruta o espacio.
+
+El historial acotado conserva eventos importantes y series de población, balances y tesorería.
+Poder explicar un cambio es requisito de aceptación, no un añadido de pulido.
+
+## 8. Desarrollo por fases; cada fase puede ser una PR pequeña
+
+| Fase | Qué se construirá | Qué debe comprobarse antes de avanzar |
+| --- | --- | --- |
+| 0. Diseño, esta PR | Contrato, límites y plan. Ningún runtime ni dependencias. | Propuestas y requisitos distinguibles; decisiones abiertas visibles. |
+| 1. Núcleo sin interfaz | Núcleo según el stack elegido (propuesta: TypeScript); estado serializable, recetas, trabajo, consumo, vivienda y demografía para un pueblo. Configuración y avance por tick. | Mismo estado/órdenes generan lo mismo; insumos y mano de obra limitan producción; hambre sostenida y vivienda afectan población como se especifica; stocks nunca negativos. |
+| 2. Región económica | Tres pueblos fijos, precios, rutas con demora, reservas y tesorerías. Informes de balances. | En 1.000 ticks, moneda conservada, cargas no duplicadas y capacidad respetada; comparar comercio activo/inactivo desde el mismo estado; diagnosticar agotamiento de dinero y reservas. |
+| 3. Simulación observable, primer objetivo | Web con nodos, inspector, historial y pausa/paso/velocidad; papel cuadriculado básico, trazos e iconos esquemáticos. Escenarios repetibles. | Observar producción, consumo, escasez, intercambios y población, y explicar sus causas sin consultar código. |
+| 4. Prototipo interactivo | Cuadrícula, construcción, prioridades y reglas de comercio editables. Fichas visuales opcionales. | Resolver una escasez mediante políticas y construcción sin asignar individuos ni despachar cada viaje. |
+| 5. Ajuste acotado | Dos o tres escenarios, parámetros y legibilidad. | Una persona externa explica un déficit y su posible solución; ajustar el alcance según el resultado, antes de añadir sistemas. |
+
+En la fase 1, los escenarios de crecimiento y techo de vivienda declaran reservas iniciales suficientes
+de sal y herramientas para toda la duración de la prueba; no se añade suministro gratuito al motor.
+
+Escenarios mínimos: equilibrio con comercio, mismo inicio sin comercio, escasez alimentaria,
+comprador sin dinero, almacén lleno y vivienda completa. No se exige que todos acaben prosperando.
+Con comercio debe mejorar el acceso a bienes regionales sin vaciar sistemáticamente una tesorería;
+si no ocurre, el experimento no valida todavía la economía aunque las rutas funcionen.
+Las cifras de población y velocidad son resultados de balance, no promesas de rendimiento.
+
+## 9. Riesgos y respuesta inicial
+
+| Riesgo | Señal observable | Respuesta dentro del alcance |
+| --- | --- | --- |
+| Microgestión | Repetir asignaciones o viajes cada pocos ticks. | Políticas persistentes y asignación automática. |
+| Bloqueo de arranque | Faltan herramientas para producir o construir lo necesario. | Edificios iniciales operativos, reservas de arranque y costes revisados; sin consumo obligatorio de herramientas para producir. |
+| Insolvencia permanente | Un pueblo importa más de lo que vende durante toda la prueba. | Mostrar saldo neto y ajustar especialización/demanda; no introducir crédito antes del diagnóstico. |
+| Crecimiento ilimitado | La población aumenta sin capacidad productiva adicional. | Vivienda fija al principio; después suelo y recursos finitos, además de cobertura sostenida. |
+| Automatización sin decisiones | Todas las prioridades dan el mismo resultado. | Comparar políticas con mano de obra y capacidad comercial escasas; si no cambia el resultado, revisar restricciones. |
+| Causalidad confusa | Caídas sin motivo visible o fichas que contradicen datos. | Balances y motivos desde el núcleo; representación visual subordinada al estado. |
+
+## 10. Solución técnica propuesta
+
+| Opción | Encaje en este alcance |
+| --- | --- |
+| TypeScript + Vite + HTML/SVG | Recomendada: paneles, tablas y cuadrícula sencillos; una sola base para simulación y web. |
+| Godot 4 | Adecuado si prima un juego 2D de escritorio; añade trabajo de interfaz analítica e integración de pruebas para este primer objetivo. |
+| Python con informes | Útil para explorar números; una segunda capa web o de juego duplica integración si después se necesita interacción. |
+
+Separar `src/sim/` (estado, configuración, órdenes, tick y balances, sin DOM) de `src/view/`
+(interfaz que lee estado y emite órdenes). El reloj visual no decide producción ni consumo.
+No hacen falta React, un ECS, servidor, multijugador ni base de datos para validar la idea.
+Añadir una biblioteca de UI solo si los paneles lo justifican; Canvas si SVG deja de ser suficiente.
+Usar pruebas de invariantes y escenarios deterministas; aleatoriedad solo cuando aporte algo, con semilla explícita.
+Validar capacidad, dinero, insumos y demografía antes de dedicar esfuerzo a animaciones.
+
+## 11. Validación de esta propuesta
+
+Revisión council de dos rondas, con excepción autorizada por el usuario:
+
+- Ronda 1: Gemini 4 Neon falló por cuota; Claude Opus 5.5 revisó sin bloqueantes.
+- Ronda 2: agentes nuevos de Claude Opus 5.5 y GPT 6.2 Sol, ambos sin bloqueantes.
+- Incorporadas aclaraciones de logística, objetivos comerciales, liquidez, trabajo, capacidad,
+  población cero y criterios de fase. Los ajustes menores finales se comprobaron localmente, sin una tercera ronda.
+- Council permanece incompleto por ausencia de Gemini; no equivale a aprobación de los tres modelos.
+- Comprobación documental: enlaces locales y diff sin errores de espacios. No procede QA de aplicación
+  ni pruebas de simulación: aún no hay juego implementado ni balance validado.
