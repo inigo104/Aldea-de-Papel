@@ -35,12 +35,14 @@ es un avance técnico, pero todavía no cumple este objetivo.
    - Verificación: 1.000 ticks con moneda conservada, capacidad respetada y
      comparación desde el mismo inicio con/sin comercio; sin insolvencia sistemática.
 4. **Simulación visible** — depende de 3.
-   - [ ] Web Vite con mapa regional, inspector e historial acotado.
-   - [ ] Inspector: mostrar puestos frente a trabajadores junto al motivo de parada.
-   - [ ] Pausa, paso, velocidad y reinicio; escenarios repetibles.
-   - [ ] Primer bucle como jugador: cambiar prioridades y reserva de pan de Valle
+   - [x] Web Vite con tarjetas regionales, inspector e historial acotado.
+   - [x] Inspector: mostrar puestos frente a trabajadores junto al motivo de parada.
+   - [x] Pausa, paso, velocidad y reinicio; escenarios repetibles.
+   - [x] Primer bucle como jugador: cambiar prioridades y reserva de pan de Valle
      Verde y observar consecuencias. Se adelantan estos controles a petición del usuario.
-   - [ ] Estética de papel cuadriculado, controles con teclado y pantalla estrecha.
+     También se podrán ajustar los puestos de granja y panadería para intervenir
+     en un escenario de escasez agrícola con objetivo de recuperación explícito.
+   - [x] Estética de papel cuadriculado, controles con teclado y pantalla estrecha.
    - Verificación: explicar una escasez desde la interfaz, sin leer código.
 5. **Decisiones del jugador** — depende de 4.
    - [ ] Prioridades laborales, reservas y objetivos comerciales editables.
@@ -99,3 +101,16 @@ construcción se mantienen en entregas posteriores a la base local.
 - Dos rondas revisadas exclusivamente por Sol. Corregidos también los IDs de
   carga y los motivos de compra parcial de la ronda final, con regresiones.
   Sin ronda 3; interfaz interactiva a continuación.
+
+## Verificación del primer bucle jugable
+
+- Vite y TypeScript sin framework de interfaz; dos escenarios repetibles,
+  controles de trabajo y reserva de pan de Valle Verde, inspector y cargas reales.
+- 59 pruebas, comprobación TypeScript y build correctos. La victoria cuenta diez
+  consumos completos para 36 habitantes al inicio y al cierre de cada turno.
+- QA en Chromium local: escasez, recuperación, victoria, reloj, reinicio,
+  validación, fracaso y teclado; pantalla de 320 y 390 píxeles sin desbordamiento.
+- [Recorrido y build verificados](qa-primer-bucle.md). Dos rondas de revisión solo
+  con Sol, la final sin bloqueantes; ajustes menores verificados de nuevo en QA.
+- Es un bucle jugable inicial: construcción, objetivos comerciales editables,
+  guardado y ajuste con una persona externa siguen pendientes.

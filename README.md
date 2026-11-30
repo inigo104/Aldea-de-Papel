@@ -4,13 +4,32 @@
 
 Prototipo de gestión de asentamientos, comercio y economía inspirado en Patrician III y Cultures 2.
 
-Estado: simulación regional de producción, necesidades, población y comercio;
-todavía no hay interfaz ni demo jugable.
+Estado: primer bucle jugable en navegador, con producción, necesidades,
+población y comercio. La construcción sigue pendiente.
 
 - [Diseño y plan de desarrollo](docs/diseno-y-plan.md)
 - [Checklist hacia una demo jugable](docs/checklist-demo.md)
 
-Con Node.js 22 o posterior:
+Con Node.js 22.12 o posterior, para jugar:
+
+```sh
+npm ci
+npm run dev
+```
+
+Abre la dirección local que muestra Vite (normalmente `http://127.0.0.1:5173`).
+La partida comienza pausada en «Escasez agrícola». Avanza algunos turnos,
+inspecciona Puerto Blanco y Valle Verde y prueba subir la granja de 2 a 4 puestos
+con «Aplicar política». Después avanza y observa cómo se recuperan suministro y
+población. El objetivo exige diez turnos seguidos con pan para los 36 habitantes;
+recuperar solo el pan no basta si ya emigraron habitantes.
+
+Puedes cambiar puestos y prioridades de granja/panadería y reserva de pan de
+Valle Verde, seleccionar otros pueblos, jugar/pausar, avanzar 1 o 5 turnos,
+cambiar velocidad o reiniciar el escenario. «Equilibrio» permite observar una
+región abastecida desde el inicio. No hay guardado: recargar reinicia la partida.
+
+Para verificar el proyecto o ejecutar la simulación por consola:
 
 ```sh
 npm ci
@@ -76,7 +95,7 @@ Sin comercio, los excedentes también pueden llenar almacenes y bloquear recetas
 en Valle Verde esto acaba provocando hambre pese a su especialización agrícola.
 
 `advanceRegion` devuelve balances por pueblo, cotizaciones, entregas y motivos
-de importación fallida; todavía no hay interfaz para inspeccionarlos o jugar.
-Construcción y controles del jugador siguen pendientes en la checklist.
+de importación fallida. La web muestra el inspector, cargas e historial de la
+partida; construcción y reglas comerciales avanzadas siguen en la checklist.
 
 La primera meta es observar varios asentamientos producir, consumir y comerciar, y entender cómo las necesidades afectan a su población.
