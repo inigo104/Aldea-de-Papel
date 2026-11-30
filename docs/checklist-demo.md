@@ -28,16 +28,18 @@ es un avance técnico, pero todavía no cumple este objetivo.
    - [x] Población cero terminal; configuración de ventanas y umbrales.
    - Verificación: crecimiento con reservas declaradas, hambre y vivienda llena.
 3. **Región y comercio** — depende de 2.
-   - [ ] Puerto Blanco y Pico Gris con especializaciones y reservas iniciales.
-   - [ ] Precios, objetivos, reservas y tesorerías; tres rutas con demora.
-   - [ ] Cargas en tránsito y espacio reservado; pago único al despacho.
-   - [ ] Motivos de importación fallida y balances comerciales por pueblo.
+   - [x] Puerto Blanco y Pico Gris con especializaciones y reservas iniciales.
+   - [x] Precios, objetivos, reservas y tesorerías; tres rutas con demora.
+   - [x] Cargas en tránsito y espacio reservado; pago único al despacho.
+   - [x] Motivos de importación fallida y balances comerciales por pueblo.
    - Verificación: 1.000 ticks con moneda conservada, capacidad respetada y
      comparación desde el mismo inicio con/sin comercio; sin insolvencia sistemática.
 4. **Simulación visible** — depende de 3.
    - [ ] Web Vite con mapa regional, inspector e historial acotado.
    - [ ] Inspector: mostrar puestos frente a trabajadores junto al motivo de parada.
    - [ ] Pausa, paso, velocidad y reinicio; escenarios repetibles.
+   - [ ] Primer bucle como jugador: cambiar prioridades y reserva de pan de Valle
+     Verde y observar consecuencias. Se adelantan estos controles a petición del usuario.
    - [ ] Estética de papel cuadriculado, controles con teclado y pantalla estrecha.
    - Verificación: explicar una escasez desde la interfaz, sin leer código.
 5. **Decisiones del jugador** — depende de 4.
@@ -83,3 +85,17 @@ construcción se mantienen en entregas posteriores a la base local.
   Sol: uno en ronda 1 y tres nuevos en ronda 2, por instrucción del usuario.
   Corregidos los hallazgos de ambas rondas con pruebas de regresión; sin ronda 3.
 - No procede QA web todavía: la validación es del núcleo y de sus informes CLI.
+
+## Verificación de la tercera entrega
+
+- TypeScript y 54 pruebas pasan, con invariantes contables y comparación desde
+  el mismo inicio con y sin comercio durante 1.000 ticks.
+- Con comercio se mantienen 12 habitantes y 100 monedas por pueblo; cada uno
+  compra y vende por 3.000 monedas en los últimos 250 ticks, sin erosionar caja.
+- Pagos al despachar, entregas únicas, reservas de capacidad, tránsito y objetivos
+  comprobados; regresiones para intercambio circular, orden de cargas y caja decimal.
+- Se protege el mayor de reserva y objetivo físico al exportar. Los bienes en
+  tránsito descuentan pedidos, pero no permiten revender el objetivo propio.
+- Dos rondas revisadas exclusivamente por Sol. Corregidos también los IDs de
+  carga y los motivos de compra parcial de la ronda final, con regresiones.
+  Sin ronda 3; interfaz interactiva a continuación.

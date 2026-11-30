@@ -39,15 +39,15 @@ export interface Report {
 export const emptyStock = (): Stock => ({ grain: 0, bread: 0, wood: 0, iron: 0, tools: 0, salt: 0 });
 const total = (stock: Partial<Stock>) => normalize(goods.reduce((sum, good) => sum + normalize(stock[good] ?? 0), 0));
 
-function validate(state: Village): void {
+export function validateVillage(state: Village, reservedSpace = 0): void {
   const nonnegative = (n: number) => Number.isFinite(n) && n >= 0 && n <= MAX_QUANTITY;
   const quantities = (stock: Partial<Stock>) =>
     Object.entries(stock).every(([key, n]) => goods.includes(key as Good) && nonnegative(n));
   if (!Number.isSafeInteger(state.tick) || state.tick < 0 ||
       !Number.isSafeInteger(state.population) || state.population < 0 ||
-      !validDemography(state, state.tick) || !nonnegative(state.capacity) || !quantities(state.stock) ||
+      !validDemography(state, state.tick) || !nonnegative(reservedSpace) || !nonnegative(state.capacity) || !quantities(state.stock) ||
       !goods.every(g => nonnegative(state.stock[g])) ||
-      total(state.stock) > normalize(state.capacity) || !quantities(state.demandPerPerson) ||
+      normalize(total(state.stock) + normalize(reservedSpace)) > normalize(state.capacity) || !quantities(state.demandPerPerson) ||
       goods.some(g => !nonnegative(Math.max(state.population, state.housing) *
         (state.demandPerPerson[g] ?? 0))) ||
       new Set(state.buildings.map(b => b.id)).size !== state.buildings.length ||
@@ -62,8 +62,8 @@ function validate(state: Village): void {
 }
 
 /** One whole recipe batch per worker per tick. No mutation, DOM or clock. */
-export function advance(state: Village): { state: Village; report: Report } {
-  validate(state);
+export function advance(state: Village, reservedSpace = 0): { state: Village; report: Report } {
+  validateVillage(state, reservedSpace);
   const next = structuredClone(state);
   next.tick++;
   next.capacity = normalize(next.capacity);
@@ -91,7 +91,7 @@ export function advance(state: Village): { state: Village; report: Report } {
       const candidate = emptyStock();
       for (const good of goods) candidate[good] = normalize(next.stock[good] -
         normalize(building.inputs[good] ?? 0) + normalize(building.outputs[good] ?? 0));
-      if (total(candidate) > next.capacity) {
+      if (normalize(total(candidate) + normalize(reservedSpace)) > next.capacity) {
         result.stopped = 'capacity';
         break;
       }

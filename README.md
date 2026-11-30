@@ -4,7 +4,7 @@
 
 Prototipo de gestión de asentamientos, comercio y economía inspirado en Patrician III y Cultures 2.
 
-Estado: núcleo local de producción, consumo, necesidades y población por ticks;
+Estado: simulación regional de producción, necesidades, población y comercio;
 todavía no hay interfaz ni demo jugable.
 
 - [Diseño y plan de desarrollo](docs/diseno-y-plan.md)
@@ -59,6 +59,24 @@ crecimiento), `growth` (llegada), `hunger` (acumulando hambre), `emigration`
 (salida) o `extinct` (población cero). El informe incluye plazas libres,
 necesidades sin cubrir y población/rachas antes y después.
 
-Comercio, construcción y controles del jugador siguen pendientes en la checklist.
+Para probar la región por consola:
+
+```sh
+npm run region -- 1000
+npm run region -- 1000 --no-trade
+```
+
+El resumen muestra población, tesorería, compras, ventas y saldo comercial de los
+últimos 250 ticks, cobertura acumulada de cada necesidad, existencias y cargas
+pendientes. Valle Verde exporta pan, Puerto Blanco
+sal y Pico Gris herramientas. Cada ruta admite 10 unidades por sentido y tick;
+la entrega tarda un tick, reserva sitio al comprar y se paga solo al despachar.
+El escenario experimental sostiene a los tres pueblos durante 1.000 ticks.
+Sin comercio, los excedentes también pueden llenar almacenes y bloquear recetas;
+en Valle Verde esto acaba provocando hambre pese a su especialización agrícola.
+
+`advanceRegion` devuelve balances por pueblo, cotizaciones, entregas y motivos
+de importación fallida; todavía no hay interfaz para inspeccionarlos o jugar.
+Construcción y controles del jugador siguen pendientes en la checklist.
 
 La primera meta es observar varios asentamientos producir, consumir y comerciar, y entender cómo las necesidades afectan a su población.

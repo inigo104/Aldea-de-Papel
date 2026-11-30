@@ -6,7 +6,8 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "tsx --test src/sim/*.test.ts",
-    "sim": "tsx src/sim/run.ts"
+    "sim": "tsx src/sim/run.ts",
+    "region": "tsx src/sim/region-run.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

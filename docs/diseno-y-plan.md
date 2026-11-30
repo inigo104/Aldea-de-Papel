@@ -117,6 +117,9 @@ Propuesta de contrato para especificar y probar antes de la simulación regional
   y solo protege existencias frente a exportaciones. La demanda pendiente de importación es
   max(0, objetivo − stock actual − cargas compradas en tránsito), evitando pedidos duplicados.
   Un pueblo no ofrece un bien mientras tenga demanda pendiente de importarlo.
+  Al exportar se protege también el objetivo físico propio: el excedente vendible
+  es stock − max(reserva, objetivo). Las cargas entrantes evitan pedidos duplicados,
+  pero no autorizan revender existencias y recomprarlas automáticamente.
 - Cantidad enviada limitada por excedente sobre reserva del vendedor, objetivo del comprador,
   dinero, capacidad de carga y espacio libre no reservado en destino.
 - Reservas de alimento expresadas en ticks de consumo y recalculadas con la población actual.
@@ -142,6 +145,14 @@ recurrentes: el precio por unidad de esos bienes lentos debe compensar el volume
 No se presupone que los precios acotados garanticen este cierre. Si no cabe dentro de sus límites,
 se revisarán demanda, capacidades o grafo de intercambio antes de añadir crédito.
 La economía es cerrada respecto a bienes comerciales y moneda; la inmigración representa un exterior abstracto.
+
+Verificación de la entrega regional: comparar 1.000 ticks desde el mismo estado
+con comercio activo e inactivo. Registrar cobertura efectiva de necesidades,
+población y tesorerías por pueblo. Inspeccionar también compras y ventas del
+tramo final: sobrevivir gracias a la caja inicial no demuestra equilibrio.
+Los balances de existencias incluyen las cargas en tránsito; su salida y llegada
+no son producción nueva. Desactivar nuevos intercambios no cancela las compras
+ya despachadas ni devuelve su dinero.
 
 ## 6. Necesidades, crecimiento y límites
 
