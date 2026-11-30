@@ -4,7 +4,7 @@
 
 Prototipo de gestión de asentamientos, comercio y economía inspirado en Patrician III y Cultures 2.
 
-Estado: desarrollo iniciado. Núcleo local de producción y consumo por ticks;
+Estado: núcleo local de producción, consumo, necesidades y población por ticks;
 todavía no hay interfaz ni demo jugable.
 
 - [Diseño y plan de desarrollo](docs/diseno-y-plan.md)
@@ -28,14 +28,37 @@ en el mismo tick. Los trabajadores asignados a un edificio parado no se reasigna
 El número opcional de ticks acepta de 1 a 10.000; por defecto, 10.
 El motivo de parada muestra el último límite encontrado: insumos o capacidad
 pueden coexistir con falta de trabajadores, cuyo número asignado también se informa.
-La consola redondea a seis decimales; el estado mantiene su precisión numérica.
+Las cantidades se normalizan a nueve decimales antes de comparar; las coberturas
+se consideran satisfechas desde `1 - 1e-9`. La consola conserva esa precisión.
+Las existencias iniciales y la capacidad usan la misma base normalizada; las
+cantidades y la capacidad admiten de 0 a 1.000.000 de unidades. La demanda y
+los flujos brutos de recetas por bien y tick también se limitan a ese máximo
+(calculados con los puestos y la población máxima entre habitantes y vivienda).
+Las configuraciones fuera de rango se rechazan antes de simular.
 
 El escenario mantiene el pan durante 1.000 ticks: la granja repone lo consumido
 por la panadería y la tala tiene cero puestos activos mientras no exista una
-salida para su madera. Este escenario es experimental: la población permanece
-fija y las reservas de sal y herramientas se agotan. La cobertura es la del
-tick actual (ausente si
-no hay demanda). Ventanas de necesidades, demografía, comercio, construcción
-y controles del jugador pertenecen a las siguientes entregas de la checklist.
+salida para su madera. Las 12 plazas de vivienda impiden crecer inicialmente;
+las reservas de sal se agotan en el tick 50 y las de herramientas en el 100.
+Su ausencia frena el crecimiento, pero no causa emigración.
+
+El informe separa cobertura del tick (`coverage`) y cobertura temporal
+(`demography.coverage`): consumo acumulado dividido por demanda acumulada,
+con historial acotado. Sin demanda, la cobertura se omite (no aplicable).
+Tras la extinción, la cobertura temporal sigue mostrando las muestras anteriores
+hasta que salen de la ventana; no provoca nuevas llegadas.
+En `scenario.ts` se configuran vivienda y demografía: ventana de 5 ticks,
+10 ticks favorables para crecer y 5 con hambre para emigrar. Las rachas empiezan
+al completar la ventana y se reinician al perder la condición o cambiar población.
+El crecimiento requiere pan, sal, herramientas y plaza libre. La población cero
+es terminal; los cambios ocurren tras consumir y afectan al tick siguiente.
+
+`demography.reason` explica el resultado: `warming-up` (ventana incompleta),
+`needs` (necesidades sin cubrir), `housing` (sin plaza), `growing` (acumulando
+crecimiento), `growth` (llegada), `hunger` (acumulando hambre), `emigration`
+(salida) o `extinct` (población cero). El informe incluye plazas libres,
+necesidades sin cubrir y población/rachas antes y después.
+
+Comercio, construcción y controles del jugador siguen pendientes en la checklist.
 
 La primera meta es observar varios asentamientos producir, consumir y comerciar, y entender cómo las necesidades afectan a su población.

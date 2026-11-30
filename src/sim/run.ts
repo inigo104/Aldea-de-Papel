@@ -7,10 +7,9 @@ if (process.argv.length > 3 || !Number.isSafeInteger(ticks) || ticks < 1 || tick
   process.exit(1);
 }
 let state = createVillage();
-console.log('Valle Verde · experimento local (sin comercio ni demografía)');
+console.log('Valle Verde · experimento local (sin comercio)');
 for (let i = 0; i < ticks; i++) {
   const result = advance(state);
   state = result.state;
-  console.log(JSON.stringify({ tick: state.tick, report: result.report },
-    (_key, value: unknown) => typeof value === 'number' ? Number(value.toFixed(6)) : value));
+  console.log(JSON.stringify({ tick: state.tick, report: result.report }));
 }

@@ -158,6 +158,24 @@ La cobertura sin demanda se muestra como «no aplicable», evitando dividir por 
 Las entregas ya compradas se reciben y contabilizan, pero no se despachan nuevas operaciones con ese pueblo.
 Las ventanas y umbrales se definirán en configuración durante la fase básica y se probarán con escenarios concretos.
 
+Contrato de la segunda entrega local:
+
+- La cobertura temporal divide el consumo real acumulado entre la demanda
+  acumulada de cada bien; no promedia porcentajes de ticks con distinta población.
+- El historial conserva como máximo una ventana. Se espera a tenerla completa
+  antes de acumular crecimiento o hambre. Sin demanda, la cobertura no es aplicable.
+- El escenario inicial propone una ventana de 5 ticks, 10 ticks de condiciones
+  favorables para inmigrar y 5 ticks de hambre para emigrar. Son parámetros de
+  prueba, no equivalencias históricas ni balance definitivo.
+- La población cambia después del consumo; el nuevo habitante empieza a trabajar
+  y consumir en el tick siguiente. Cada umbral cambia como máximo un habitante.
+- La vivienda inicial se limita a 12 plazas. Mantener el escenario alimentario
+  estable no implica que existan recursos para ampliar su población.
+- El prototipo normaliza cantidades a nueve decimales y admite hasta 1.000.000
+  de unidades por cantidad, capacidad, demanda y flujo bruto de recetas por
+  bien/tick. Es un límite numérico de esta implementación local, no una regla
+  histórica o un límite de población de diseño.
+
 En la simulación observable la vivienda y los puestos son fijos: el crecimiento tiene un techo explícito.
 En la fase interactiva, espacio y emplazamientos productivos finitos limitan ampliaciones; viviendas y edificios cuestan recursos.
 Un almacén lleno limita stock, pero por sí solo no limita población. No se afirma lo contrario.

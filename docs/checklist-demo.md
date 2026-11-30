@@ -22,10 +22,10 @@ es un avance técnico, pero todavía no cumple este objetivo.
    - [x] Informe de balances y motivos de parada; ejecución por consola.
    - Verificación: determinismo, conservación contable, capacidad e insumos.
 2. **Necesidades y población** — depende de 1.
-   - [ ] Fijar precisión numérica para consumos fraccionarios antes de comparar umbrales.
-   - [ ] Cobertura temporal de cada necesidad y vivienda visible por separado.
-   - [ ] Crecimiento sostenido, techo de vivienda, hambre y emigración.
-   - [ ] Población cero terminal; configuración de ventanas y umbrales.
+   - [x] Fijar precisión numérica para consumos fraccionarios antes de comparar umbrales.
+   - [x] Cobertura temporal de cada necesidad y vivienda visible por separado en informes.
+   - [x] Crecimiento sostenido, techo de vivienda, hambre y emigración.
+   - [x] Población cero terminal; configuración de ventanas y umbrales.
    - Verificación: crecimiento con reservas declaradas, hambre y vivienda llena.
 3. **Región y comercio** — depende de 2.
    - [ ] Puerto Blanco y Pico Gris con especializaciones y reservas iniciales.
@@ -69,3 +69,17 @@ construcción se mantienen en entregas posteriores a la base local.
 - Corregidos el atasco del escenario y la comparación de insumos decimales;
   los restos del consumo fraccionario se abordarán antes de los umbrales demográficos.
 - Todavía no hay QA de aplicación web: no existe interfaz en esta entrega.
+
+## Verificación de la segunda entrega
+
+- TypeScript y 31 pruebas pasan: ventanas ponderadas por demanda, rachas y
+  reinicios, techo de vivienda, hambre, extinción y continuidad al serializar.
+- Las reservas fraccionarias se agotan sin residuos: sal en tick 50 y
+  herramientas en tick 100. El pan sigue cubierto durante 1.000 ticks.
+- Regresiones cubiertas: capacidad con recetas redondeadas, historial con huecos,
+  balances normalizados y cobertura histórica tras la extinción. Las cantidades,
+  demandas y flujos brutos por bien se acotan a 1.000.000 para preservar precisión.
+- Implementación y dos rondas de revisión realizadas exclusivamente con agentes
+  Sol: uno en ronda 1 y tres nuevos en ronda 2, por instrucción del usuario.
+  Corregidos los hallazgos de ambas rondas con pruebas de regresión; sin ronda 3.
+- No procede QA web todavía: la validación es del núcleo y de sus informes CLI.

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "tsx --test src/sim/engine.test.ts",
+    "test": "tsx --test src/sim/*.test.ts",
     "sim": "tsx src/sim/run.ts"
   },
   "devDependencies": {

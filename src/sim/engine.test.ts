@@ -50,7 +50,7 @@ test('buildings compete for inputs by priority, and zero jobs produce nothing', 
 
 function recipeVillage(): Village {
   return {
-    tick: 0, population: 2, capacity: 10, stock: { ...emptyStock(), grain: 2 },
+    ...createVillage(), tick: 0, population: 2, capacity: 10, stock: { ...emptyStock(), grain: 2 },
     demandPerPerson: {}, buildings: [
       { id: 'bakery', priority: 1, jobs: 2, inputs: { grain: 2 }, outputs: { bread: 3 } },
     ],
@@ -135,4 +135,57 @@ test('invalid quantities, capacities and duplicate IDs are rejected', () => {
     modify(state);
     assert.throws(() => advance(state), /inválido/);
   }
+});
+
+test('capacity checks the same rounded quantities that a batch stores', () => {
+  const state = createVillage();
+  state.population = 1;
+  state.stock = emptyStock();
+  state.capacity = 2e-9;
+  state.demandPerPerson = {};
+  state.buildings = [{ id: 'tiny', priority: 1, jobs: 1, inputs: {},
+    outputs: { grain: 5e-10, bread: 2.5e-9 } }];
+  const result = advance(state);
+  assert.equal(result.report.production[0]?.stopped, 'capacity');
+  assert.deepEqual(result.state.stock, emptyStock());
+  assert.doesNotThrow(() => advance(result.state));
+});
+
+test('opening balances use the normalized stock accounting base', () => {
+  const state = createVillage();
+  state.population = 0;
+  state.stock.iron = 4e-10;
+  const result = advance(state);
+  assert.deepEqual(result.report.opening, result.report.closing);
+});
+
+test('demand overflow is rejected before it can create invalid history', () => {
+  const state = createVillage();
+  state.population = 2;
+  state.demandPerPerson.bread = Number.MAX_VALUE;
+  assert.throws(() => advance(state), /inválido/);
+});
+
+test('unsupported magnitudes cannot silently lose production or overflow flows', () => {
+  const state = createVillage();
+  state.population = 2;
+  state.capacity = 2 ** 24;
+  state.stock = { ...emptyStock(), wood: state.capacity };
+  state.demandPerPerson = {};
+  state.buildings = [{ id: 'tiny', priority: 1, jobs: 1, inputs: {}, outputs: { wood: 1e-9 } }];
+  assert.throws(() => advance(state), /inválido/);
+  state.capacity = 1e308;
+  state.stock.wood = 1e308;
+  state.buildings = [{ id: 'cycle', priority: 1, jobs: 2,
+    inputs: { wood: 1e308 }, outputs: { wood: 1e308 } }];
+  assert.throws(() => advance(state), /inválido/);
+});
+
+test('gross flow limits also apply to recipes that recycle the same stock', () => {
+  const state = createVillage();
+  state.capacity = 1e6;
+  state.stock = { ...emptyStock(), wood: 600000 };
+  state.buildings = [{ id: 'cycle', priority: 1, jobs: 2,
+    inputs: { wood: 600000 }, outputs: { wood: 600000 } }];
+  assert.throws(() => advance(state), /inválido/);
 });

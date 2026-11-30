@@ -1,3 +1,5 @@
+import { evaluatePopulation, MAX_QUANTITY, normalize, validDemography, type Demography, type PopulationReport } from './population.js';
+
 export const goods = ['grain', 'bread', 'wood', 'iron', 'tools', 'salt'] as const;
 export type Good = typeof goods[number];
 export type Stock = Record<Good, number>;
@@ -12,6 +14,8 @@ export interface Village {
   tick: number;
   population: number;
   capacity: number;
+  housing: number;
+  demography: Demography;
   stock: Stock;
   buildings: Building[];
   demandPerPerson: Partial<Stock>;
@@ -30,23 +34,29 @@ export interface Report {
   closing: Stock;
   coverage: Partial<Stock>;
   production: Production[];
+  demography: PopulationReport;
 }
 export const emptyStock = (): Stock => ({ grain: 0, bread: 0, wood: 0, iron: 0, tools: 0, salt: 0 });
-const total = (stock: Partial<Stock>) => goods.reduce((sum, good) => sum + (stock[good] ?? 0), 0);
+const total = (stock: Partial<Stock>) => normalize(goods.reduce((sum, good) => sum + normalize(stock[good] ?? 0), 0));
 
 function validate(state: Village): void {
-  const nonnegative = (n: number) => Number.isFinite(n) && n >= 0;
+  const nonnegative = (n: number) => Number.isFinite(n) && n >= 0 && n <= MAX_QUANTITY;
   const quantities = (stock: Partial<Stock>) =>
     Object.entries(stock).every(([key, n]) => goods.includes(key as Good) && nonnegative(n));
   if (!Number.isSafeInteger(state.tick) || state.tick < 0 ||
       !Number.isSafeInteger(state.population) || state.population < 0 ||
-      !nonnegative(state.capacity) || !quantities(state.stock) ||
+      !validDemography(state, state.tick) || !nonnegative(state.capacity) || !quantities(state.stock) ||
       !goods.every(g => nonnegative(state.stock[g])) ||
-      total(state.stock) > state.capacity + 1e-9 || !quantities(state.demandPerPerson) ||
+      total(state.stock) > normalize(state.capacity) || !quantities(state.demandPerPerson) ||
+      goods.some(g => !nonnegative(Math.max(state.population, state.housing) *
+        (state.demandPerPerson[g] ?? 0))) ||
       new Set(state.buildings.map(b => b.id)).size !== state.buildings.length ||
       state.buildings.some(b => !b.id || !Number.isFinite(b.priority) ||
         !Number.isSafeInteger(b.jobs) || b.jobs < 0 || !quantities(b.inputs) ||
-        !quantities(b.outputs) || total(b.outputs) <= 0)) {
+        !quantities(b.outputs) || total(b.outputs) <= 0) ||
+      goods.some(g => (['inputs', 'outputs'] as const).some(flow =>
+        state.buildings.reduce((sum, b) => sum + Math.min(b.jobs, Math.max(state.population, state.housing)) *
+          normalize(b[flow][g] ?? 0), 0) > MAX_QUANTITY))) {
     throw new Error('Estado de aldea inválido');
   }
 }
@@ -56,8 +66,10 @@ export function advance(state: Village): { state: Village; report: Report } {
   validate(state);
   const next = structuredClone(state);
   next.tick++;
-  const report: Report = {
-    opening: { ...state.stock }, produced: emptyStock(), inputs: emptyStock(),
+  next.capacity = normalize(next.capacity);
+  for (const good of goods) next.stock[good] = normalize(next.stock[good]);
+  const report: Omit<Report, 'demography'> = {
+    opening: { ...next.stock }, produced: emptyStock(), inputs: emptyStock(),
     consumed: emptyStock(), closing: emptyStock(), coverage: {}, production: [],
   };
   let available = state.population;
@@ -72,34 +84,42 @@ export function advance(state: Village): { state: Village; report: Report } {
       stopped: workers < building.jobs ? 'workers' : null,
     };
     for (let batch = 0; batch < workers; batch++) {
-      if (goods.some(g => next.stock[g] + Number.EPSILON * 8 *
-          Math.max(1, next.stock[g], building.inputs[g] ?? 0) < (building.inputs[g] ?? 0))) {
+      if (goods.some(g => next.stock[g] < normalize(building.inputs[g] ?? 0))) {
         result.stopped = 'inputs';
         break;
       }
-      if (total(next.stock) - total(building.inputs) + total(building.outputs) > next.capacity + 1e-9) {
+      const candidate = emptyStock();
+      for (const good of goods) candidate[good] = normalize(next.stock[good] -
+        normalize(building.inputs[good] ?? 0) + normalize(building.outputs[good] ?? 0));
+      if (total(candidate) > next.capacity) {
         result.stopped = 'capacity';
         break;
       }
       for (const good of goods) {
-        const input = building.inputs[good] ?? 0;
-        const output = building.outputs[good] ?? 0;
-        next.stock[good] = Math.max(0, next.stock[good] - input) + output;
-        report.inputs[good] += input;
-        report.produced[good] += output;
+        const input = normalize(building.inputs[good] ?? 0);
+        const output = normalize(building.outputs[good] ?? 0);
+        next.stock[good] = candidate[good];
+        report.inputs[good] = normalize(report.inputs[good] + input);
+        report.produced[good] = normalize(report.produced[good] + output);
       }
       result.batches++;
     }
     report.production.push(result);
   }
+  const demands = emptyStock();
   for (const good of goods) {
-    const demand = state.population * (state.demandPerPerson[good] ?? 0);
+    const demand = normalize(state.population * (state.demandPerPerson[good] ?? 0));
+    demands[good] = demand;
     const consumed = Math.min(next.stock[good], demand);
-    next.stock[good] -= consumed;
+    next.stock[good] = normalize(next.stock[good] - consumed);
     report.consumed[good] = consumed;
-    if (demand > 0) report.coverage[good] = consumed / demand;
+    if (demand > 0) report.coverage[good] = normalize(consumed / demand);
     // Missing coverage means no demand, not full satisfaction.
   }
+  const demography = evaluatePopulation(next, {
+    consumed: { bread: report.consumed.bread, salt: report.consumed.salt, tools: report.consumed.tools },
+    demand: { bread: demands.bread, salt: demands.salt, tools: demands.tools },
+  });
   report.closing = { ...next.stock };
-  return { state: next, report };
+  return { state: next, report: { ...report, demography } };
 }
