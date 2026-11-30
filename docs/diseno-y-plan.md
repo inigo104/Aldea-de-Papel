@@ -15,6 +15,11 @@ Requisitos expresados por el usuario:
 - Estética de papel cuadriculado con dibujos o iconos esquemáticos.
 - Primero una simulación observable con controles mínimos; después un prototipo interactivo.
 - Explicar producción, escasez, intercambios y causas de los cambios demográficos.
+- Combinar diseño directo de edificios productivos y solares residenciales con
+  viviendas que surgen de forma autónoma cuando hay bienestar y materiales.
+- Centrar esta primera ampliación en Valle Verde; los vecinos se gestionan solos.
+- Mantener turnos con explicaciones por ahora, con tiempo real con pausa como
+  dirección posterior. El núcleo discreto permite mantener las reglas económicas.
 - Alcance asumible para una persona con ayuda de IA. Esta entrega es solo documentación.
 
 Estas cinco elecciones cambian el alcance y siguen siendo propuestas, no respuestas confirmadas:
@@ -67,6 +72,13 @@ En la fase observable los tres pueblos son autónomos; en la interactiva el juga
 
 Las fichas visuales futuras representan actividad agregada: no almacenan bienes ni determinan producción.
 La primera cuadrícula sirve para colocar edificios; penalizaciones por distancia quedan fuera del mínimo observable.
+La ampliación residencial implementada reserva solares sin coste; al inicio de
+cada turno, la cobertura de la ventana anterior permite construir como máximo
+una vivienda si queda una plaza o ninguna. Cuesta 4 de madera y 0,2 herramientas
+y añade cuatro plazas, sin crear población. El jugador coloca aserraderos,
+granjas, panaderías y almacenes con costes de materiales visibles. Las distancias
+no modifican producción; los nuevos talleres pueden pausarse. La expansión y
+sus efectos en precios, caja y saturación del almacén siguen pendientes de balance.
 Así se evita presentar desplazamientos decorativos como una logística individual real.
 
 ## 4. Economía inicial

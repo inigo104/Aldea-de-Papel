@@ -4,8 +4,8 @@
 
 Prototipo de gestión de asentamientos, comercio y economía inspirado en Patrician III y Cultures 2.
 
-Estado: primer bucle jugable en navegador, con producción, necesidades,
-población y comercio. La construcción sigue pendiente.
+Estado: prototipo jugable en navegador, con producción, necesidades,
+población, comercio, construcción y viviendas autónomas en Valle Verde.
 
 - [Diseño y plan de desarrollo](docs/diseno-y-plan.md)
 - [Checklist hacia una demo jugable](docs/checklist-demo.md)
@@ -28,6 +28,27 @@ Puedes cambiar puestos y prioridades de granja/panadería y reserva de pan de
 Valle Verde, seleccionar otros pueblos, jugar/pausar, avanzar 1 o 5 turnos,
 cambiar velocidad o reiniciar el escenario. «Equilibrio» permite observar una
 región abastecida desde el inicio. No hay guardado: recargar reinicia la partida.
+
+En «Diseña Valle Verde», elige una acción y pulsa un solar de la cuadrícula.
+Empieza por un aserradero: cuesta 0,5 herramientas y produce madera con hasta
+dos trabajadores. Puedes colocar granjas, panaderías y almacenes, y reservar
+o liberar solares residenciales sin coste. Las construcciones descuentan
+materiales inmediatamente y funcionan a partir del siguiente turno.
+Los talleres nuevos se pueden pausar para liberar trabajadores y frenar excedentes.
+
+La aldea construye como máximo una vivienda por turno en el primer solar
+reservado cuando le queda como mucho una plaza, las tres necesidades se han
+cubierto en la ventana de cinco turnos anterior y dispone de 4 de madera y
+0,2 herramientas. Cada casa añade cuatro plazas; los habitantes llegan después
+mediante las reglas de crecimiento. La interfaz explica qué lo está frenando.
+Las distancias del plano todavía no afectan a la economía y no hay demolición.
+
+El objetivo admite **al menos 36 habitantes** para poder seguir creciendo.
+La expansión económica sigue siendo experimental: producir más puede bajar
+ingresos, llenar almacenes y bloquear la cadena alimentaria. El resumen de turno
+avisa de hambre, producción bloqueada e importaciones sin dinero.
+La versión actual avanza por turnos; el tiempo real con pausa queda como dirección
+posterior. «Turnos automáticos» repite los ciclos actuales.
 
 Para verificar el proyecto o ejecutar la simulación por consola:
 
@@ -96,6 +117,6 @@ en Valle Verde esto acaba provocando hambre pese a su especialización agrícola
 
 `advanceRegion` devuelve balances por pueblo, cotizaciones, entregas y motivos
 de importación fallida. La web muestra el inspector, cargas e historial de la
-partida; construcción y reglas comerciales avanzadas siguen en la checklist.
+partida; demolición y reglas comerciales avanzadas siguen en la checklist.
 
 La primera meta es observar varios asentamientos producir, consumir y comerciar, y entender cómo las necesidades afectan a su población.

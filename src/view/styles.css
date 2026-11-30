@@ -22,6 +22,19 @@ h2 small { display: block; font-family: 'Segoe UI', sans-serif; font-size: .8rem
 .table-wrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .85rem; } caption { text-align: left; margin-bottom: 8px; } th, td { padding: 8px 6px; border-bottom: 1px solid #d5dacb; text-align: right; white-space: nowrap; } th:first-child { text-align: left; } thead { background: #e9edde; }
 #fields label { justify-content: space-between; margin-bottom: 12px; } input { width: 75px; } form button { width: 100%; margin-top: 8px; }
 .small, footer, .routes { font-size: .8rem; } #error { color: #923d22; font-weight: 650; } #error:empty, #policy-status:empty { margin: 0; }
+.guide, .settlement, .turn-summary { margin-bottom: 24px; }
+.guide ol { padding-left: 22px; }
+.settlement label { flex-wrap: wrap; }
+#build-tool { max-width: 100%; }
+.plots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; max-width: 720px; margin: 18px 0; }
+.plot { min-height: 92px; padding: 8px 3px; border-style: dashed; background: #f7f4e9; }
+.plot span { display: block; font-size: 1.7rem; line-height: 1.2; }
+.plot small { display: block; font-size: .7rem; overflow-wrap: anywhere; }
+.plot:disabled { opacity: 1; color: #526357; }
+.plot.house, .plot.farm, .plot.bakery, .plot.woodcutter, .plot.warehouse { border-style: solid; background: #e6ecdc; }
+.plot.residential { background: #fbefd5; border-color: #9c7435; }
+.plot:enabled:hover { background: #dce8d1; border-color: #315a48; }
+#housing-status { border-left: 3px solid #9c7435; padding-left: 12px; }
 #log { padding-left: 22px; font-size: .85rem; max-height: 300px; overflow-y: auto; } li { margin-bottom: 12px; } footer { padding: 24px 0 0; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } aside { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } aside section + section { margin-top: 0; } }
 @media (max-width: 560px) { #app { padding: 14px; } section:not(.toolbar), aside section { padding: 16px; } aside { display: block; } aside section + section { margin-top: 18px; } #towns { grid-template-columns: 1fr; } #towns button { padding: 10px 14px; } #towns strong, #towns small { display: inline; margin-right: 10px; } .toolbar label { width: 100%; justify-content: space-between; } .toolbar strong { width: 100%; margin-left: 0; } }

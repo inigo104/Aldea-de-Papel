@@ -46,7 +46,10 @@ es un avance técnico, pero todavía no cumple este objetivo.
    - Verificación: explicar una escasez desde la interfaz, sin leer código.
 5. **Decisiones del jugador** — depende de 4.
    - [ ] Prioridades laborales, reservas y objetivos comerciales editables.
-   - [ ] Cuadrícula finita y construcción con costes y validación de espacio.
+   - [x] Cuadrícula finita y construcción con costes y validación de espacio.
+   - [x] Solares definidos por el jugador y viviendas autónomas condicionadas
+     por bienestar, materiales y ocupación; crecimiento gradual de habitantes.
+   - [x] Explicaciones por turno y pausa de talleres nuevos para frenar excedentes.
    - [ ] Protección de capacidad comprometida al demoler almacenes.
    - Verificación: resolver una escasez mediante políticas y construcción sin
      asignar habitantes ni despachar viajes individuales.
@@ -114,3 +117,18 @@ construcción se mantienen en entregas posteriores a la base local.
   con Sol, la final sin bloqueantes; ajustes menores verificados de nuevo en QA.
 - Es un bucle jugable inicial: construcción, objetivos comerciales editables,
   guardado y ajuste con una persona externa siguen pendientes.
+
+## Ampliación de diseño y crecimiento autónomo
+
+- Confirmado por el usuario: diseño de edificios productivos y solares en Valle
+  Verde, viviendas autónomas, vecinos sin control directo y turnos con explicaciones.
+  Tiempo real con pausa como dirección futura, sin alterar ahora el núcleo.
+- Plano de 20 solares, costes de madera/herramientas, cuatro construcciones
+  manuales, vivienda automática y pausa de talleres nuevos. Sin demolición.
+- Objetivo actualizado a diez turnos abasteciendo a **al menos** 36 habitantes.
+- 65 pruebas y build correctos. Revisión delegada sin bloqueantes.
+- [QA de construcción y vivienda](qa-construccion.md): recorrido real en Chromium,
+  teclado y anchuras de 320/390 px sin errores JS/HTTP ni desbordamiento de página.
+- Balance de expansión pendiente: el exceso de producción puede bajar los ingresos
+  y llenar el almacén; se explica en la interfaz. No se garantiza estabilidad de
+  cualquier ampliación, ni se ha completado la demo o el ajuste con otra persona.
