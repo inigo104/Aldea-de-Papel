@@ -1,0 +1,17 @@
+{
+  "name": "aldea-de-papel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsx --test src/sim/engine.test.ts",
+    "sim": "tsx src/sim/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": { "node": ">=22" }
+}

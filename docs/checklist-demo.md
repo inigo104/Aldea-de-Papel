@@ -1,0 +1,71 @@
+# Checklist hacia una demo jugable
+
+La petición de empezar el desarrollo autoriza la primera entrega. Se adopta como
+punto de partida la propuesta del diseño: web local, TypeScript, población
+agregada y ticks discretos. Los números iniciales son parámetros experimentales.
+
+## Objetivo de la demo
+
+El jugador administra Valle Verde en una región de tres pueblos. Debe detectar
+una escasez, cambiar prioridades o reservas y construir para recuperar alimento
+y sostener población. Una partida se puede pausar y reiniciar, y la interfaz
+explica las consecuencias sin consultar código. Una simulación por consola
+es un avance técnico, pero todavía no cumple este objetivo.
+
+## Entregas pequeñas, en orden
+
+1. **Base ejecutable y producción local** — sin dependencias anteriores.
+   - [x] TypeScript, comandos de comprobación y pruebas reproducibles.
+   - [x] Estado serializable, tick puro y escenario inicial de Valle Verde.
+   - [x] Asignación por prioridades, puestos e insumos limitados.
+   - [x] Recetas atómicas, capacidad finita y consumo de pan, sal y herramientas.
+   - [x] Informe de balances y motivos de parada; ejecución por consola.
+   - Verificación: determinismo, conservación contable, capacidad e insumos.
+2. **Necesidades y población** — depende de 1.
+   - [ ] Fijar precisión numérica para consumos fraccionarios antes de comparar umbrales.
+   - [ ] Cobertura temporal de cada necesidad y vivienda visible por separado.
+   - [ ] Crecimiento sostenido, techo de vivienda, hambre y emigración.
+   - [ ] Población cero terminal; configuración de ventanas y umbrales.
+   - Verificación: crecimiento con reservas declaradas, hambre y vivienda llena.
+3. **Región y comercio** — depende de 2.
+   - [ ] Puerto Blanco y Pico Gris con especializaciones y reservas iniciales.
+   - [ ] Precios, objetivos, reservas y tesorerías; tres rutas con demora.
+   - [ ] Cargas en tránsito y espacio reservado; pago único al despacho.
+   - [ ] Motivos de importación fallida y balances comerciales por pueblo.
+   - Verificación: 1.000 ticks con moneda conservada, capacidad respetada y
+     comparación desde el mismo inicio con/sin comercio; sin insolvencia sistemática.
+4. **Simulación visible** — depende de 3.
+   - [ ] Web Vite con mapa regional, inspector e historial acotado.
+   - [ ] Inspector: mostrar puestos frente a trabajadores junto al motivo de parada.
+   - [ ] Pausa, paso, velocidad y reinicio; escenarios repetibles.
+   - [ ] Estética de papel cuadriculado, controles con teclado y pantalla estrecha.
+   - Verificación: explicar una escasez desde la interfaz, sin leer código.
+5. **Decisiones del jugador** — depende de 4.
+   - [ ] Prioridades laborales, reservas y objetivos comerciales editables.
+   - [ ] Cuadrícula finita y construcción con costes y validación de espacio.
+   - [ ] Protección de capacidad comprometida al demoler almacenes.
+   - Verificación: resolver una escasez mediante políticas y construcción sin
+     asignar habitantes ni despachar viajes individuales.
+6. **Demo y ajuste** — depende de 5.
+   - [ ] Escenario guiado con objetivo y condiciones visibles de éxito/fracaso.
+   - [ ] Dos escenarios adicionales: hambre y bloqueo comercial.
+   - [ ] Instrucciones de arranque y controles; build de distribución.
+   - [ ] Una persona externa completa el bucle observar → decidir → comprobar.
+   - Verificación: partida completa, reinicio y recuperación; documentar balance
+     pendiente antes de declarar la demo terminada.
+
+Cada entrega se revisa y verifica antes de avanzar. Comercio, interfaz y
+construcción se mantienen en entregas posteriores a la base local.
+
+## Verificación de la primera entrega
+
+- TypeScript y 11 pruebas pasan: determinismo, serialización, límites, insumos,
+  recetas decimales y balances durante 1.000 ticks.
+- El escenario inicial sostiene el pan durante 1.000 ticks sin atasco de almacén.
+- Council: ronda 1 Claude; ronda 2 Sol y Claude sin bloqueantes. Gemini no pudo
+  revisar por cuota agotada: el consejo está incompleto, no aprobado por tres modelos.
+- El usuario autoriza continuar y fusionar con las revisiones disponibles;
+  a partir de esta indicación se usarán exclusivamente agentes Sol.
+- Corregidos el atasco del escenario y la comparación de insumos decimales;
+  los restos del consumo fraccionario se abordarán antes de los umbrales demográficos.
+- Todavía no hay QA de aplicación web: no existe interfaz en esta entrega.

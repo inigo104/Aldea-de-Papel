@@ -1,6 +1,8 @@
 # Aldea de Papel: diseño y plan inicial
 
-Estado: propuesta para revisar en esta PR. No autoriza implementar el juego.
+Estado: diseño de referencia. El usuario ha autorizado empezar el desarrollo;
+el alcance y el avance se siguen en [la checklist de demo](checklist-demo.md).
+Las cifras y reglas aún no implementadas siguen siendo propuestas.
 Inspiración: Patrician III y Cultures 2; no pretende reproducir todos sus sistemas.
 
 ## 1. Requisitos y decisiones propuestas
@@ -182,6 +184,10 @@ El historial acotado conserva eventos importantes y series de población, balanc
 Poder explicar un cambio es requisito de aceptación, no un añadido de pulido.
 
 ## 8. Desarrollo por fases; cada fase puede ser una PR pequeña
+
+La checklist divide la fase 1 en dos entregas pequeñas: producción/consumo
+primero, y necesidades temporales/vivienda/demografía después. La primera
+entrega local todavía no completa esta fase del diseño.
 
 | Fase | Qué se construirá | Qué debe comprobarse antes de avanzar |
 | --- | --- | --- |
