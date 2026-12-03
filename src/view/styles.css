@@ -21,7 +21,7 @@ h2 small { display: block; font-family: 'Segoe UI', sans-serif; font-size: .8rem
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; border-block: 1px dashed #adb7a6; margin-bottom: 16px; padding-top: 12px; } .stats p { font-size: .8rem; } .stats strong { display: block; font-size: 1rem; }
 .table-wrap { overflow-x: auto; } table { width: 100%; border-collapse: collapse; font-size: .85rem; } caption { text-align: left; margin-bottom: 8px; } th, td { padding: 8px 6px; border-bottom: 1px solid #d5dacb; text-align: right; white-space: nowrap; } th:first-child { text-align: left; } thead { background: #e9edde; }
 #fields label { justify-content: space-between; margin-bottom: 12px; } input { width: 75px; } form button { width: 100%; margin-top: 8px; }
-.small, footer, .routes { font-size: .8rem; } #error { color: #923d22; font-weight: 650; } #error:empty, #policy-status:empty { margin: 0; }
+.small, footer, .routes { font-size: .8rem; } #error, #plot-error { color: #923d22; font-weight: 650; } #error:empty, #plot-error:empty, #policy-status:empty, #trade-status:empty { margin: 0; }
 .guide, .settlement, .turn-summary { margin-bottom: 24px; }
 .guide ol { padding-left: 22px; }
 .settlement label { flex-wrap: wrap; }
@@ -39,3 +39,28 @@ h2 small { display: block; font-family: 'Segoe UI', sans-serif; font-size: .8rem
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } aside { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } aside section + section { margin-top: 0; } }
 @media (max-width: 560px) { #app { padding: 14px; } section:not(.toolbar), aside section { padding: 16px; } aside { display: block; } aside section + section { margin-top: 18px; } #towns { grid-template-columns: 1fr; } #towns button { padding: 10px 14px; } #towns strong, #towns small { display: inline; margin-right: 10px; } .toolbar label { width: 100%; justify-content: space-between; } .toolbar strong { width: 100%; margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+.decisions, .evolution { margin-bottom: 24px; min-width: 0; }
+.hint { border-left: 3px solid #9c7435; padding-left: 12px; }
+.build-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; margin: 18px 0; }
+.build-tools button { text-align: left; min-width: 0; }
+.build-tools small { display: block; font-size: .75rem; font-weight: 400; margin-top: 5px; }
+.build-tools [aria-pressed=true] { border: 2px solid #315a48; background: #e7eddf; }
+.build-tools .danger { color: #81381f; border-color: #9c5234; }
+.build-tools .danger[aria-pressed=true], .plot.demolishable { background: #f9e3d8; border: 2px solid #9c5234; color: #71341e; }
+.plot.demolishable:enabled:hover { background: #f3cfbe; border-color: #71341e; }
+.plot.demolish-blocked { background: #f4efe1; border: 2px dashed #8a6d3b; color: #5c4b2c; }
+.plot.demolish-blocked:enabled:hover { background: #ece3cc; border-color: #71341e; }
+.table-wrap { position: relative; max-width: 100%; min-width: 0; overscroll-behavior-x: contain; }
+.decisions input[type=number] { width: 100px; }
+.decisions input[type=checkbox] { width: 22px; height: 22px; accent-color: #315a48; }
+.decisions form button { max-width: 360px; }
+#workshops p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#fields label.sr-only, .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.toolbar select { min-width: 0; max-width: 100%; }
+@media (max-width: 560px) {
+  .toolbar label select { max-width: 65%; }
+  .plots { gap: 5px; }
+  .plot { min-height: 84px; }
+  .build-tools { grid-template-columns: 1fr; }
+}

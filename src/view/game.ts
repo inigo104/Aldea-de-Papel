@@ -1,7 +1,26 @@
 import { advanceRegion, createRegion, validateRegion, type RegionReport } from '../sim/region.js';
-import { construct, construction, initialPlots, type Tool } from './settlement.js';
+import { goods, type Good } from '../sim/engine.js';
+import { normalize } from '../sim/population.js';
+import { construct, construction, demolish, initialPlots, type Tool } from './settlement.js';
 
-export type Scenario = 'scarcity' | 'balance';
+export type Scenario = 'scarcity' | 'balance' | 'hunger' | 'blockade';
+const goodNames: Record<Good, string> = { grain: 'Grano', bread: 'Pan', wood: 'Madera', iron: 'Hierro', tools: 'Herramientas', salt: 'Sal' };
+const objective = 'Consigue 10 turnos seguidos de consumo completo de pan en los tres pueblos, manteniendo al menos 36 habitantes.';
+const failure = 'La partida termina si un pueblo se queda sin habitantes. Si hay emigración, recupera población antes de completar la racha.';
+export const scenarios: Record<Scenario, { name: string; summary: string; objective: string; failure: string; hint: string }> = {
+  scarcity: { name: 'Escasez agrícola', summary: 'La granja de Valle Verde tiene solo 2 puestos: falta grano para alimentar a la región.', objective, failure,
+    hint: 'Sube la granja de 2 a 4 puestos y mantén su prioridad por encima de la panadería. Aplica trabajo y observa el siguiente turno.' },
+  balance: { name: 'Equilibrio', summary: 'Los tres pueblos empiezan abastecidos y comercian entre sí. Practica la expansión sin perder ese equilibrio.', objective, failure,
+    hint: 'Avanza 10 turnos para comprobar el suministro. Para ampliar, construye un aserradero y reserva un solar residencial; vigila los excedentes.' },
+  hunger: { name: 'Crisis de hambre', summary: 'Quedan muy pocas reservas de pan y grano. La granja tiene solo un puesto y la panadería está parada: Valle Verde corre peligro de vaciarse.', objective, failure,
+    hint: 'Actúa pronto: pon 4 puestos en granja y panadería, con prioridades 5 y 4. Una reserva de pan de 2 turnos permite alimentar a Valle Verde y vender a los vecinos.' },
+  blockade: { name: 'Bloqueo comercial', summary: 'Valle Verde guarda demasiado pan y exige precios imposibles: no vende pan ni compra sal y herramientas.', objective, failure,
+    hint: 'Prueba objetivo de pan 36, reserva de 2 turnos, exportación de pan con venta mínima 0, compra máxima de sal 50 y de herramientas 100. Aplica comercio y compara las compras pendientes.' },
+};
+export interface WorkPolicy { id: string; jobs: number; priority: number }
+export interface TradeGoodPolicy { target: number; reserve?: number; maxBuy: number; minSell: number; allowExport: boolean }
+export interface TradePolicies { breadReserveTicks: number; goods: Record<Good, TradeGoodPolicy> }
+export interface HistoryEntry { tick: number; population: number; valleyBread: number; valleyCash: number; cargoCount: number; supplied: boolean }
 export interface Controls { farmJobs: number; bakeryJobs: number; farmPriority: number; bakeryPriority: number; reserve: number }
 export class Game {
   state = createRegion();
@@ -12,15 +31,32 @@ export class Game {
   won = false;
   failed = false;
   log: string[] = [];
+  history: HistoryEntry[] = [];
   plots = initialPlots();
+  private pausedJobs = new Map<string, number>();
   constructor(public scenario: Scenario = 'scarcity') { this.reset(scenario); }
   reset(scenario: Scenario = this.scenario) {
     this.scenario = scenario;
     this.state = createRegion();
     this.plots = initialPlots();
+    this.pausedJobs.clear();
     if (scenario === 'scarcity') this.state.towns[0]!.village.buildings[0]!.jobs = 2;
+    if (scenario === 'hunger') {
+      for (const t of this.state.towns) {
+        t.village.stock.bread = t.id === 'valley' ? 6 : 12;
+        t.village.stock.grain = t.id === 'valley' ? 2 : 4;
+      }
+      for (const b of this.state.towns[0]!.village.buildings) b.jobs = b.id === 'farm' ? 1 : 0;
+    }
+    if (scenario === 'blockade') {
+      const p = this.state.towns[0]!.policy;
+      p.minSell.bread = 5; p.maxBuy.salt = 10; p.maxBuy.tools = 20;
+      p.breadReserveTicks = 6; p.target.bread = 60;
+    }
+    validateRegion(this.state);
     this.report = undefined; this.playing = false; this.streak = 0; this.won = false; this.failed = false;
-    this.log = ['Partida pausada. Examina el grano y los puestos de Valle Verde.'];
+    this.history = [];
+    this.log = [`Partida pausada. ${scenarios[scenario].hint}`];
   }
   note(message: string) { this.log.unshift(`Turno ${this.state.tick}: ${message}`); this.log.length = Math.min(this.log.length, 24); }
   place(index: number, tool: Tool) {
@@ -32,6 +68,11 @@ export class Game {
         throw new Error('Solo puedes reservar solares vacíos o retirar una reserva sin construir.');
       this.plots[index] = tool === 'clear' ? 'empty' : 'residential';
       this.note(tool === 'clear' ? 'Reserva residencial retirada.' : 'Solar residencial reservado: la aldea construirá cuando haya bienestar y materiales.');
+    } else if (tool === 'demolish') {
+      const next = demolish(this.state, this.plots, index);
+      this.state = next.state; this.plots = next.plots;
+      this.pausedJobs.delete(`${next.removed}@${index}`);
+      this.note(`${construction[next.removed].name} demolido en el solar ${index + 1}. No se recuperan materiales.`);
     } else {
       const next = construct(this.state, this.plots, index, tool);
       this.state = next.state; this.plots = next.plots;
@@ -44,8 +85,11 @@ export class Game {
     const next = structuredClone(this.state);
     const building = next.towns.find(t => t.id === 'valley')!.village.buildings.find(b => b.id === id && b.id.includes('@'));
     if (!building) throw new Error('Elige un taller construido en el plano.');
-    building.jobs = building.jobs ? 0 : 2;
+    const previousJobs = building.jobs;
+    const restoredJobs = this.pausedJobs.get(id) ?? 2;
+    building.jobs = previousJobs ? 0 : restoredJobs;
     validateRegion(next); this.state = next;
+    if (previousJobs) this.pausedJobs.set(id, previousJobs); else this.pausedJobs.delete(id);
     this.note(`${construction[id.split('@')[0] as keyof typeof construction].name}: ${building.jobs ? 'producción reanudada' : 'producción pausada; trabajadores liberados'}.`);
   }
   housingStatus(): string {
@@ -65,6 +109,55 @@ export class Game {
     const town = this.state.towns.find(t => t.id === 'valley')!;
     const farm = town.village.buildings.find(b => b.id === 'farm')!, bakery = town.village.buildings.find(b => b.id === 'bakery')!;
     return { farmJobs: farm.jobs, bakeryJobs: bakery.jobs, farmPriority: farm.priority, bakeryPriority: bakery.priority, reserve: town.policy.breadReserveTicks };
+  }
+  workPolicies(): (WorkPolicy & { maxJobs: number })[] {
+    return this.state.towns.find(t => t.id === 'valley')!.village.buildings
+      .map(({ id, jobs, priority }) => ({ id, jobs, priority, maxJobs: id.includes('@') ? 2 : 12 }));
+  }
+  applyWorkPolicies(entries: WorkPolicy[]) {
+    if (this.failed) throw new Error('La partida ha terminado. Reinicia para aplicar nuevas políticas.');
+    const current = this.workPolicies();
+    if (entries.length !== current.length || new Set(entries.map(e => e.id)).size !== current.length ||
+        current.some(b => !entries.some(e => e.id === b.id)))
+      throw new Error('Incluye todos los edificios actuales de Valle Verde, sin duplicados ni edificios desconocidos.');
+    for (const e of entries) {
+      const b = current.find(b => b.id === e.id)!;
+      if (!Number.isInteger(e.jobs) || e.jobs < 0 || e.jobs > b.maxJobs ||
+          !Number.isInteger(e.priority) || e.priority < 0 || e.priority > 10)
+        throw new Error(`Usa puestos enteros de 0 a ${b.maxJobs} para ${e.id} y prioridades enteras de 0 a 10.`);
+    }
+    const next = structuredClone(this.state);
+    for (const b of next.towns.find(t => t.id === 'valley')!.village.buildings) {
+      const e = entries.find(e => e.id === b.id)!;
+      b.jobs = e.jobs; b.priority = e.priority;
+    }
+    validateRegion(next); this.state = next;
+    for (const e of entries) if (e.jobs > 0) this.pausedJobs.delete(e.id);
+    this.note(`Trabajo aplicado: ${entries.map(e => `${construction[e.id.split('@')[0] as 'farm' | 'bakery' | 'woodcutter'].name} (${e.id}): ${e.jobs} puestos, prioridad ${e.priority}`).join('; ')}.`);
+  }
+  tradePolicies(): TradePolicies {
+    const p = this.state.towns.find(t => t.id === 'valley')!.policy;
+    return { breadReserveTicks: p.breadReserveTicks, goods: Object.fromEntries(goods.map(g => [g,
+      { target: p.target[g], reserve: p.reserve[g], maxBuy: p.maxBuy[g], minSell: p.minSell[g], allowExport: p.minSell[g] < 1e6 },
+    ])) as TradePolicies['goods'] };
+  }
+  applyTradePolicies(input: TradePolicies) {
+    if (this.failed) throw new Error('La partida ha terminado. Reinicia para aplicar nuevas políticas.');
+    if (!Number.isInteger(input.breadReserveTicks) || input.breadReserveTicks < 0 || input.breadReserveTicks > 10)
+      throw new Error('La reserva de pan debe ser un número entero de turnos entre 0 y 10.');
+    const next = structuredClone(this.state), p = next.towns.find(t => t.id === 'valley')!.policy;
+    const quantity = (n: number, positive = false) => Number.isFinite(n) && normalize(n) === n && n >= 0 && n <= 1000 && (!positive || n > 0);
+    for (const g of goods) {
+      const e = input.goods[g], reserve = e?.reserve ?? p.reserve[g];
+      if (!e || typeof e.allowExport !== 'boolean' || !quantity(e.target, true) || !quantity(e.maxBuy) ||
+          (g !== 'bread' && !quantity(reserve)) || (e.allowExport && !quantity(e.minSell)))
+        throw new Error(`Política comercial inválida para ${goodNames[g]}: objetivo mayor que 0 y cantidades entre 0 y 1000, finitas y con hasta 9 decimales.`);
+      p.target[g] = e.target; p.reserve[g] = g === 'bread' ? 0 : reserve;
+      p.maxBuy[g] = e.maxBuy; p.minSell[g] = e.allowExport ? e.minSell : 1_000_000;
+    }
+    p.breadReserveTicks = input.breadReserveTicks;
+    validateRegion(next); this.state = next;
+    this.note(`Comercio aplicado: ${goods.map(g => `${goodNames[g]}: objetivo ${p.target[g]}, reserva ${g === 'bread' ? `${p.breadReserveTicks} turnos` : p.reserve[g]}, compra máx. ${p.maxBuy[g]}, ${p.minSell[g] < 1e6 ? `venta mín. ${p.minSell[g]}` : 'exportación cerrada'}`).join('; ')}.`);
   }
   apply(c: Controls) {
     if (this.failed) throw new Error('La partida ha terminado. Reinicia para aplicar nuevas políticas.');
@@ -94,6 +187,10 @@ export class Game {
       this.state = next.state; this.report = next.report;
       const supplied = this.state.towns.every(t => (this.report!.towns[t.id]!.local.coverage.bread ?? 0) >= 1 - 1e-9);
       const consumedFor = this.state.towns.reduce((sum, t) => sum + this.report!.towns[t.id]!.local.demography.before.population, 0);
+      const valley = this.state.towns.find(t => t.id === 'valley')!;
+      this.history.push({ tick: this.state.tick, population: this.state.towns.reduce((sum, t) => sum + t.village.population, 0),
+        valleyBread: valley.village.stock.bread, valleyCash: valley.cash, cargoCount: this.state.cargo.length, supplied });
+      if (this.history.length > 12) this.history.shift();
       this.streak = supplied && consumedFor >= 36 && this.state.towns.reduce((sum, t) => sum + t.village.population, 0) >= 36 ? this.streak + 1 : 0;
       for (const t of this.state.towns) {
         const r = this.report.towns[t.id]!.local;

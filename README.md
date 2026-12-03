@@ -18,16 +18,28 @@ npm run dev
 ```
 
 Abre la dirección local que muestra Vite (normalmente `http://127.0.0.1:5173`).
-La partida comienza pausada en «Escasez agrícola». Avanza algunos turnos,
-inspecciona Puerto Blanco y Valle Verde y prueba subir la granja de 2 a 4 puestos
-con «Aplicar política». Después avanza y observa cómo se recuperan suministro y
-población. El objetivo exige diez turnos seguidos con pan para los 36 habitantes;
-recuperar solo el pan no basta si ya emigraron habitantes.
+La partida comienza pausada. Los cuatro escenarios comparten el objetivo de
+completar diez turnos seguidos con pan para los tres pueblos y **al menos
+36 habitantes**. La partida termina si un pueblo se vacía. Cada escenario
+muestra sus condiciones y una pista para intervenir:
 
-Puedes cambiar puestos y prioridades de granja/panadería y reserva de pan de
-Valle Verde, seleccionar otros pueblos, jugar/pausar, avanzar 1 o 5 turnos,
-cambiar velocidad o reiniciar el escenario. «Equilibrio» permite observar una
-región abastecida desde el inicio. No hay guardado: recargar reinicia la partida.
+- **Escasez agrícola**: recorrido guiado; sube la granja de 2 a 4 puestos,
+  aplica trabajo y observa la recuperación.
+- **Equilibrio**: región abastecida para practicar la expansión.
+- **Crisis de hambre**: reservas escasas y panadería parada; recupera trabajo,
+  alimento y población antes de completar la racha.
+- **Bloqueo comercial**: reservas y precios impiden el intercambio; ajusta la
+  política comercial para volver a vender pan e importar sal y herramientas.
+
+Selecciona pueblos para inspeccionarlos, avanza 1 o 5 turnos, activa o pausa
+«Turnos automáticos», cambia la velocidad o reinicia. En «Trabajo y prioridades»
+puedes editar puestos y prioridad de todos los edificios productivos de Valle
+Verde; pulsa «Aplicar trabajo» para usarlos en el próximo turno. En la tabla
+comercial ajustas objetivo, reserva, compra máxima, exportación y venta mínima
+por bien con «Aplicar comercio». La reserva de pan se mide en turnos; las demás,
+en unidades. Antes de vender se protege el mayor entre reserva y objetivo.
+«Evolución reciente» muestra los últimos 12 turnos: habitantes, suministro de
+pan, existencias, tesorería y cargas. No hay guardado: recargar reinicia la partida.
 
 En «Diseña Valle Verde», elige una acción y pulsa un solar de la cuadrícula.
 Empieza por un aserradero: cuesta 0,5 herramientas y produce madera con hasta
@@ -41,14 +53,30 @@ reservado cuando le queda como mucho una plaza, las tres necesidades se han
 cubierto en la ventana de cinco turnos anterior y dispone de 4 de madera y
 0,2 herramientas. Cada casa añade cuatro plazas; los habitantes llegan después
 mediante las reglas de crecimiento. La interfaz explica qué lo está frenando.
-Las distancias del plano todavía no afectan a la economía y no hay demolición.
+Con el reloj pausado, «Demoler edificio» y un solar retiran el edificio sin
+recuperar materiales. Las viviendas ocupadas, los edificios productivos base y
+los almacenes cuya capacidad esté comprometida con stock o cargas en tránsito
+se protegen; al pulsarlos aparece el motivo. Los edificios base se detienen
+poniendo sus puestos a 0. Las distancias del plano todavía no afectan a la economía.
 
 El objetivo admite **al menos 36 habitantes** para poder seguir creciendo.
+El balance de partidas largas y la prueba con una persona externa siguen pendientes.
 La expansión económica sigue siendo experimental: producir más puede bajar
 ingresos, llenar almacenes y bloquear la cadena alimentaria. El resumen de turno
 avisa de hambre, producción bloqueada e importaciones sin dinero.
 La versión actual avanza por turnos; el tiempo real con pausa queda como dirección
 posterior. «Turnos automáticos» repite los ciclos actuales.
+
+Para generar y probar el build de distribución:
+
+```sh
+npm run build
+npm run preview
+```
+
+Vite genera `dist/` y lo sirve localmente (normalmente en
+`http://127.0.0.1:4173`). [QA de decisiones y escenarios](docs/qa-decisiones.md)
+registra el build y el recorrido verificados en Chromium.
 
 Para verificar el proyecto o ejecutar la simulación por consola:
 
@@ -117,6 +145,6 @@ en Valle Verde esto acaba provocando hambre pese a su especialización agrícola
 
 `advanceRegion` devuelve balances por pueblo, cotizaciones, entregas y motivos
 de importación fallida. La web muestra el inspector, cargas e historial de la
-partida; demolición y reglas comerciales avanzadas siguen en la checklist.
+partida, junto con los controles de trabajo, comercio y demolición.
 
 La primera meta es observar varios asentamientos producir, consumir y comerciar, y entender cómo las necesidades afectan a su población.

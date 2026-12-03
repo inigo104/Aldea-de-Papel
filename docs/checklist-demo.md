@@ -45,18 +45,18 @@ es un avance técnico, pero todavía no cumple este objetivo.
    - [x] Estética de papel cuadriculado, controles con teclado y pantalla estrecha.
    - Verificación: explicar una escasez desde la interfaz, sin leer código.
 5. **Decisiones del jugador** — depende de 4.
-   - [ ] Prioridades laborales, reservas y objetivos comerciales editables.
+   - [x] Prioridades laborales, reservas y objetivos comerciales editables.
    - [x] Cuadrícula finita y construcción con costes y validación de espacio.
    - [x] Solares definidos por el jugador y viviendas autónomas condicionadas
      por bienestar, materiales y ocupación; crecimiento gradual de habitantes.
    - [x] Explicaciones por turno y pausa de talleres nuevos para frenar excedentes.
-   - [ ] Protección de capacidad comprometida al demoler almacenes.
+   - [x] Protección de capacidad comprometida al demoler almacenes.
    - Verificación: resolver una escasez mediante políticas y construcción sin
      asignar habitantes ni despachar viajes individuales.
 6. **Demo y ajuste** — depende de 5.
-   - [ ] Escenario guiado con objetivo y condiciones visibles de éxito/fracaso.
-   - [ ] Dos escenarios adicionales: hambre y bloqueo comercial.
-   - [ ] Instrucciones de arranque y controles; build de distribución.
+   - [x] Escenario guiado con objetivo y condiciones visibles de éxito/fracaso.
+   - [x] Dos escenarios adicionales: hambre y bloqueo comercial.
+   - [x] Instrucciones de arranque y controles; build de distribución.
    - [ ] Una persona externa completa el bucle observar → decidir → comprobar.
    - Verificación: partida completa, reinicio y recuperación; documentar balance
      pendiente antes de declarar la demo terminada.
@@ -132,3 +132,21 @@ construcción se mantienen en entregas posteriores a la base local.
 - Balance de expansión pendiente: el exceso de producción puede bajar los ingresos
   y llenar el almacén; se explica en la interfaz. No se garantiza estabilidad de
   cualquier ampliación, ni se ha completado la demo o el ajuste con otra persona.
+
+## Verificación de decisiones y escenarios
+
+- Cuatro escenarios con objetivo, fracaso y pista visibles; políticas de trabajo
+  y comercio completas, demolición protegida e historial de los últimos 12 turnos.
+- [QA de decisiones y escenarios](qa-decisiones.md): build identificado por
+  SHA-256, recorrido real en Chromium, recuperación hasta victoria, borradores,
+  foco y scroll conservados, demoliciones rechazadas con motivo visible y
+  anchuras de 320/390 px sin errores JS/HTTP ni desbordamiento de página.
+- TypeScript, 84 pruebas, build y comprobación del diff correctos.
+- Implementación, QA y dos rondas de revisión realizadas con agentes Sol 6.1
+  (uno en ronda 1 y tres nuevos en ronda 2). Corregidos los hallazgos de ambas
+  rondas (borradores de prioridad al pausar talleres, aviso `#plot-error` visible
+  en viewport móvil, etiquetas laborales en español, `<main>`, recuperación de
+  puestos al reanudar y regresión de determinismo de los 4 escenarios) y
+  verificados de nuevo en Chromium y pruebas; sin ronda 3.
+- Pendientes la prueba con una persona externa y el balance en partidas largas;
+  la demo todavía no se declara terminada.

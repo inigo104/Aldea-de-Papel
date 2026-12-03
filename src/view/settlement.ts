@@ -1,4 +1,4 @@
-import type { Building } from '../sim/engine.js';
+import { goods, type Building } from '../sim/engine.js';
 import { normalize } from '../sim/population.js';
 import { validateRegion, type Region } from '../sim/region.js';
 
@@ -11,7 +11,7 @@ export const construction = {
 } as const;
 export type Construction = keyof typeof construction;
 export type Plot = Construction | 'empty' | 'residential';
-export type Tool = Exclude<Construction, 'house'> | 'residential' | 'clear';
+export type Tool = Exclude<Construction, 'house'> | 'residential' | 'clear' | 'demolish';
 export const initialPlots = (): Plot[] => Array.from({ length: 20 }, (_, i) =>
   ({ 6: 'house', 7: 'house', 8: 'house', 11: 'farm', 12: 'bakery', 13: 'warehouse' } as Record<number, Plot>)[i] ?? 'empty');
 
@@ -40,4 +40,41 @@ export function construct(state: Region, plots: Plot[], index: number, kind: Con
   validateRegion(next);
   const nextPlots = [...plots]; nextPlots[index] = kind;
   return { state: next, plots: nextPlots };
+}
+
+/** Demolition never refunds materials; incoming cargo keeps its reserved space. */
+export function demolish(state: Region, plots: Plot[], index: number) {
+  if (!Number.isInteger(index) || index < 0 || index >= plots.length)
+    throw new Error('Solar inválido para demoler.');
+  const removed = plots[index]!;
+  if (removed === 'empty' || removed === 'residential')
+    throw new Error('Este solar no tiene edificio. Usa «Retirar reserva» para una reserva residencial.');
+  const next = structuredClone(state), v = next.towns.find(t => t.id === 'valley')!.village;
+  if (removed === 'warehouse') {
+    const units = (n: number) => Math.round(n * 1e9);
+    const currentStock = goods.reduce((sum, g) => sum + units(v.stock[g]), 0);
+    const reservedIncoming = next.cargo.filter(c => c.to === 'valley')
+      .reduce((sum, c) => sum + goods.reduce((a, g) => a + units(c.stock[g]), 0), 0);
+    const nextCapacity = units(normalize(v.capacity - 100));
+    if (nextCapacity < 0 || nextCapacity < currentStock + reservedIncoming)
+      throw new Error(`No puedes demoler: capacidad resultante ${nextCapacity / 1e9}, stock actual ${currentStock / 1e9} y espacio reservado para cargas en tránsito ${reservedIncoming / 1e9}.`);
+    v.capacity = nextCapacity / 1e9;
+  } else if (removed === 'house') {
+    const housing = v.housing - 4;
+    if (housing < v.population)
+      throw new Error(`No puedes demoler: hay ${v.population} habitantes actuales y quedarían ${housing} plazas de vivienda.`);
+    v.housing = housing;
+  } else {
+    const id = `${removed}@${index}`;
+    if (!v.buildings.some(b => b.id === id))
+      throw new Error('Este es un edificio base: puedes detenerlo poniendo sus puestos a 0 en Trabajo y prioridades.');
+    v.buildings = v.buildings.filter(b => b.id !== id);
+  }
+  validateRegion(next);
+  const nextPlots = [...plots]; nextPlots[index] = 'empty';
+  return { state: next, plots: nextPlots, removed };
+}
+
+export function canDemolishPlot(state: Region, plots: Plot[], index: number): boolean {
+  try { demolish(state, plots, index); return true; } catch { return false; }
 }
