@@ -9,7 +9,34 @@ export interface Policy {
   maxBuy: Stock;
   minSell: Stock;
 }
-export interface Town { id: string; name: string; village: Village; cash: number; policy: Policy }
+export interface NeighborAutonomy {
+  jobLimits: Record<string, number>;
+  expansions: number;
+  landLimit: number;
+  housingLimit: number;
+  capacityLimit: number;
+  cooldownTicks: number;
+  lastExpansionTick: number | null;
+}
+export interface NeighborDecision {
+  kind: 'food' | 'reserve' | 'throttle' | 'resume' | 'housing' | 'food-capacity' | 'storage' | 'steady';
+  message: string;
+  reason: string;
+  building?: string;
+  before?: number;
+  after?: number;
+  cost?: Partial<Stock>;
+}
+export interface NeighborReport {
+  actions: NeighborDecision[];
+  blocked?: string;
+  spent: Stock;
+}
+export interface Town {
+  id: string; name: string; village: Village; cash: number; policy: Policy;
+  autonomous?: boolean;
+  autonomy?: NeighborAutonomy;
+}
 export interface Route { id: string; a: string; b: string; capacity: number; delay: number }
 export interface Cargo {
   id: string; route: string; from: string; to: string; sentAt: number; eta: number;
@@ -24,6 +51,7 @@ export interface TownReport {
   opening: Stock; arrivals: Stock; local: Report; dispatch: Stock; closing: Stock;
   cash: { opening: number; sales: number; purchases: number; closing: number };
   failed: Partial<Record<Good, Failure>>;
+  autonomy?: NeighborReport;
 }
 export interface RegionReport {
   tick: number; quotes: Record<string, Stock>; towns: Record<string, TownReport>;
@@ -44,6 +72,116 @@ const incoming = (s: Region, id: string, good?: Good) => s.cargo.filter(c => c.t
 const deficit = (s: Region, t: Town, g: Good) => Math.max(0, n(t.policy.target[g] - t.village.stock[g] - incoming(s, t.id, g)));
 const reserve = (t: Town, g: Good) => g === 'bread'
   ? n(t.policy.breadReserveTicks * t.village.population * (t.village.demandPerPerson.bread ?? 0)) : t.policy.reserve[g];
+
+/** Limits persist independently of temporarily paused jobs and survive JSON saves. */
+export function createNeighborAutonomy(village: Village): NeighborAutonomy {
+  return { jobLimits: Object.fromEntries(village.buildings.map(b => [b.id, b.jobs])),
+    expansions: 0, landLimit: 4, housingLimit: 20, capacityLimit: 400,
+    cooldownTicks: 50, lastExpansionTick: null };
+}
+
+/** Small bounded policy, run after arrivals and before local production. Never orders Valle Verde. */
+function decideNeighbor(s: Region, t: Town, trade: boolean): NeighborReport | undefined {
+  if (t.id === 'valley' || t.autonomous === false || (!t.autonomy && t.autonomous !== true)) return;
+  const a = t.autonomy ??= createNeighborAutonomy(t.village);
+  const v = t.village, p = t.policy;
+  const result: NeighborReport = { actions: [], spent: emptyStock() };
+  const action = (decision: NeighborDecision) => result.actions.push(decision);
+  const farm = v.buildings.find(b => b.id === 'farm');
+  const bakery = v.buildings.find(b => b.id === 'bakery');
+  if (!v.population) {
+    result.blocked = 'Asentamiento despoblado: no puede trabajar ni ampliarse.';
+    action({ kind: 'steady', message: 'Sin decisiones laborales.', reason: result.blocked });
+    return result;
+  }
+  const demand = n(v.population * (v.demandPerPerson.bread ?? 0));
+  const foodPlan = (population: number) => {
+    const bakers = Math.ceil(n(population * (v.demandPerPerson.bread ?? 0)) / (bakery?.outputs.bread || 1));
+    const farmers = Math.ceil(bakers * (bakery?.inputs.grain ?? 0) / (farm?.outputs.grain || 1));
+    return { bakers, farmers };
+  };
+  const healthy = v.demography.history.length === v.demography.window &&
+    v.demography.history.every(sample => (['bread', 'salt', 'tools'] as const).every(g =>
+      sample.demand[g] > 0 && sample.consumed[g] >= sample.demand[g]));
+  const future = Math.max(v.population, v.housing) + 4;
+  const futureFood = foodPlan(future);
+  const foodReady = !!farm && !!bakery && futureFood.farmers <= a.jobLimits.farm! &&
+    futureFood.bakers <= a.jobLimits.bakery! && futureFood.farmers + futureFood.bakers <= future;
+  // Every project occupies one finite plot and pays the same declared material cost.
+  const cost = { wood: 4, tools: 0.2 };
+  let project: 'housing' | 'food-capacity' | 'storage' | undefined;
+  if (!healthy) result.blocked = 'Falta bienestar sostenido: se necesita una ventana completa de pan, sal y herramientas.';
+  else if (v.population < v.housing - 1) result.blocked = 'La vivienda aún tiene plazas: no hace falta ampliar.';
+  else if (a.expansions >= a.landLimit) result.blocked = `Límite de suelo: ${a.expansions}/${a.landLimit} solares ocupados.`;
+  else if (a.lastExpansionTick !== null && s.tick - a.lastExpansionTick < a.cooldownTicks)
+    result.blocked = `Espera entre ampliaciones: faltan ${a.cooldownTicks - (s.tick - a.lastExpansionTick)} ticks.`;
+  else if (v.housing + 4 > a.housingLimit) result.blocked = `Límite de vivienda: máximo ${a.housingLimit} plazas.`;
+  else if (!farm || !bakery || futureFood.farmers + futureFood.bakers > future ||
+    futureFood.farmers > 4 || futureFood.bakers > 8)
+    result.blocked = 'Capacidad alimentaria futura insuficiente: falta trabajo o se alcanzó el límite de granja/panadería.';
+  else {
+    if (!foodReady) project = 'food-capacity';
+    else if (v.capacity - incoming(s, t.id) < sum(v.stock) + future * 2) {
+      if (v.capacity + 50 <= a.capacityLimit) project = 'storage';
+      else result.blocked = `Capacidad de almacén insuficiente para el alimento futuro; límite ${a.capacityLimit}.`;
+    } else project = 'housing';
+    if (project) {
+      const missing = (['wood', 'tools'] as const).filter(g => v.stock[g] < cost[g]);
+      if (missing.length) {
+        result.blocked = `Faltan materiales: ${missing.map(g => `${n(cost[g] - v.stock[g])} ${g === 'wood' ? 'madera' : 'herramientas'}`).join(' y ')} para ${project === 'housing' ? 'vivienda' : project === 'food-capacity' ? 'capacidad alimentaria futura' : 'almacén'}.`;
+      } else {
+        for (const g of ['wood', 'tools'] as const) {
+          v.stock[g] = n(v.stock[g] - cost[g]); result.spent[g] = cost[g];
+        }
+        if (project === 'housing') v.housing += 4;
+        else if (project === 'storage') v.capacity += 50;
+        else {
+          a.jobLimits.farm = Math.max(a.jobLimits.farm!, futureFood.farmers);
+          a.jobLimits.bakery = Math.max(a.jobLimits.bakery!, futureFood.bakers);
+        }
+        a.expansions++; a.lastExpansionTick = s.tick;
+        action({ kind: project, cost,
+          message: project === 'housing' ? 'Construye vivienda: +4 plazas.' : project === 'storage' ? 'Amplía el almacén: +50 unidades.' :
+            `Amplía alimento: hasta ${a.jobLimits.farm} puestos de granja y ${a.jobLimits.bakery} de panadería.`,
+          reason: `Bienestar sostenido y vivienda casi llena; preparación para ${future} habitantes. Coste: 4 madera y 0,2 herramientas.` });
+      }
+    }
+  }
+  const targetBread = Math.max(1e-9, n(2 * demand));
+  if (p.breadReserveTicks !== 2 || p.target.bread !== targetBread) {
+    p.breadReserveTicks = 2; p.target.bread = targetBread;
+    action({ kind: 'reserve', message: `Protege ${targetBread} panes (2 ticks de consumo).`, reason: 'Reserva proporcional a la población; no vende su alimento.' });
+  }
+  const setJobs = (b: Village['buildings'][number], jobs: number, kind: NeighborDecision['kind'], reason: string, priority = b.priority) => {
+    jobs = Math.max(0, Math.min(jobs, a.jobLimits[b.id] ?? 0));
+    if (b.jobs !== jobs || b.priority !== priority) {
+      const names: Record<string, string> = { farm: 'Granja', bakery: 'Panadería', saltworks: 'Salina', mine: 'Mina', woodcutter: 'Tala', smith: 'Herrería' };
+      action({ kind, building: b.id, before: b.jobs, after: jobs,
+        message: `${names[b.id] ?? b.id}: ${b.jobs} → ${jobs} puestos; prioridad ${priority}.`, reason });
+      b.jobs = jobs; b.priority = priority;
+    }
+  };
+  if (farm && bakery) {
+    // Bread purchases are optional: abandon this saving as soon as the safe buffer falls.
+    const optionalImport = trade && t.cash > 0 && s.routes.some(r => r.a === t.id || r.b === t.id) && v.stock.bread >= targetBread;
+    const desired = optionalImport ? n(demand * 1.5) : targetBread;
+    const bakers = Math.min(a.jobLimits.bakery!, Math.ceil(Math.max(0, n(demand + desired - v.stock.bread)) / bakery.outputs.bread!));
+    const grainBuffer = Math.max(2, foodPlan(v.population).bakers * (bakery.inputs.grain ?? 0));
+    const farmers = Math.ceil(Math.max(0, n(grainBuffer + bakers * (bakery.inputs.grain ?? 0) - v.stock.grain)) / farm.outputs.grain!);
+    setJobs(farm, farmers, 'food', 'Protege grano para la panadería antes de emplear trabajo en la especialidad.', 100);
+    setJobs(bakery, bakers, 'food', optionalImport ? 'Reserva segura: compra pan opcional para liberar trabajo; puede volver a producirlo localmente.' :
+      'Protege alimento local: repone consumo y reserva sin depender de compras.', 90);
+  }
+  const tight = sum(v.stock) + incoming(s, t.id) > v.capacity * 0.8;
+  for (const b of v.buildings.filter(b => ['saltworks', 'mine', 'woodcutter', 'smith'].includes(b.id))) {
+    const excessive = goods.some(g => (b.outputs[g] ?? 0) > 0 && v.stock[g] >= Math.max(4 * p.target[g], 4));
+    const jobs = tight || excessive ? 0 : a.jobLimits[b.id]!;
+    setJobs(b, jobs, jobs === 0 ? 'throttle' : 'resume', tight ? 'Almacén por encima del 80 %: reserva espacio para la cadena alimentaria.' : excessive ?
+      'Excedente sin salida: pausa el taller hasta recuperar demanda y espacio.' : 'Vuelve a haber margen y demanda; reactiva la especialidad.');
+  }
+  if (!result.actions.length) action({ kind: 'steady', message: 'Mantiene puestos y reservas.', reason: 'Alimento protegido y excedentes dentro de sus límites.' });
+  return result;
+}
 
 export function validateRegion(s: Region): void {
   const invalid = () => { throw new Error('Región inválida'); };
@@ -78,6 +216,21 @@ export function validateRegion(s: Region): void {
         !stockValid(p.target, positive) || !stockValid(p.reserve) || p.reserve.bread !== 0 ||
         !qty(p.breadReserveTicks) || !stockValid(p.maxBuy) || !stockValid(p.minSell) ||
         !qty(n(p.breadReserveTicks * Math.max(t.village.population, t.village.housing) * (t.village.demandPerPerson.bread ?? 0)))) invalid();
+    if (t.autonomous !== undefined && typeof t.autonomous !== 'boolean') invalid();
+    if (t.autonomy !== undefined) {
+      const a = t.autonomy;
+      const integer = (x: number, min: number, max: number) => Number.isSafeInteger(x) && x >= min && x <= max;
+      if (!a || !a.jobLimits || typeof a.jobLimits !== 'object' ||
+          !integer(a.landLimit, 0, 4) || !integer(a.expansions, 0, a.landLimit) ||
+          !integer(a.housingLimit, 0, 20) || a.housingLimit < t.village.housing ||
+          !qty(a.capacityLimit) || a.capacityLimit > 400 || a.capacityLimit < t.village.capacity ||
+          !integer(a.cooldownTicks, 1, 1000) ||
+          (a.expansions === 0 ? a.lastExpansionTick !== null :
+            a.lastExpansionTick === null || !integer(a.lastExpansionTick, 1, s.tick)) ||
+          Object.keys(a.jobLimits).length !== t.village.buildings.length ||
+          t.village.buildings.some(b => !Object.hasOwn(a.jobLimits, b.id) ||
+            !integer(a.jobLimits[b.id]!, 0, b.id === 'farm' ? 4 : b.id === 'bakery' ? 8 : 12) || b.jobs > a.jobLimits[b.id]!)) invalid();
+    }
     validateVillage(t.village, incoming(s, t.id));
     if (!stockValid(t.village.stock)) invalid();
   }
@@ -101,11 +254,13 @@ export function advanceRegion(state: Region, { trade = true }: { trade?: boolean
       report.arrivals.push(structuredClone(c));
     }
     s.cargo = s.cargo.filter(c => !(c.to === t.id && c.eta === s.tick));
+    const autonomy = decideNeighbor(s, t, trade);
     const local = advance(t.village, incoming(s, t.id));
     t.village = local.state;
     Object.defineProperty(report.towns, t.id, { enumerable: true, configurable: true, writable: true, value: {
       opening, arrivals, local: local.report, dispatch: emptyStock(), closing: emptyStock(), failed: {},
       cash: { opening: t.cash, sales: 0, purchases: 0, closing: 0 },
+      ...(autonomy ? { autonomy } : {}),
     } });
   }
   const failures = new Map<string, Failure>();
