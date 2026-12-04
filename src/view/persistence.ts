@@ -1,6 +1,6 @@
 import { goods } from '../sim/engine.js';
 import { normalize } from '../sim/population.js';
-import { validateRegion, type Region, type RegionReport, type FriendlyActionResult } from '../sim/region.js';
+import { createRegion, validateRegion, type Region, type RegionReport, type FriendlyActionResult } from '../sim/region.js';
 import type { HistoryEntry, Scenario } from './game.js';
 import { initialMilestones, type MilestoneRecords } from './milestones.js';
 import { construction, initialPlots, type Plot } from './settlement.js';
@@ -100,8 +100,31 @@ export function parseSnapshot(raw: string): Snapshot {
   const s = parsed as Snapshot;
   try { validateRegion(s.state); } catch { invalid('el estado de la región (monedas, inventario, población, rutas o relaciones)'); }
   const state = s.state;
+  const canonical = createRegion();
+  const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const totalCashUnits = state.towns.reduce((sum, t) => sum + Math.round(t.cash * 1e9), 0);
+  if (totalCashUnits !== 300e9) invalid('la conservación de las 300 monedas regionales');
+  if (!sameJson(state.pricing, canonical.pricing) || !sameJson(state.routes, canonical.routes)) invalid('precios o rutas de la región');
   if (state.towns.length !== 3 || !['valley', 'port', 'peak'].every(id => state.towns.some(t => t.id === id))) invalid('los pueblos');
   if (state.towns.some(t => t.id !== 'valley' && (!t.relation || !t.autonomy))) invalid('la autonomía y relación de los socios');
+  const workshopRecipes: Record<'farm' | 'bakery' | 'woodcutter', { inputs: Partial<Record<string, number>>; outputs: Partial<Record<string, number>> }> = {
+    farm: { inputs: {}, outputs: { grain: 2 } },
+    bakery: { inputs: { grain: 2 }, outputs: { bread: 6 } },
+    woodcutter: { inputs: {}, outputs: { wood: 1 } },
+  };
+  for (const t of state.towns) {
+    const ref = canonical.towns.find(r => r.id === t.id)!;
+    if (!sameJson(t.village.demandPerPerson, ref.village.demandPerPerson) ||
+        t.village.demography.window !== ref.village.demography.window ||
+        t.village.demography.growthTicks !== ref.village.demography.growthTicks ||
+        t.village.demography.hungerTicks !== ref.village.demography.hungerTicks) invalid('las reglas demográficas de los pueblos');
+    if (t.id !== 'valley') {
+      if (t.village.buildings.length !== ref.village.buildings.length ||
+          t.village.buildings.some((b, i) => b.id !== ref.village.buildings[i]!.id ||
+            !sameJson(b.inputs, ref.village.buildings[i]!.inputs) ||
+            !sameJson(b.outputs, ref.village.buildings[i]!.outputs))) invalid('las recetas de los socios');
+    }
+  }
   const valley = state.towns.find(t => t.id === 'valley')!.village;
   // The view needs these base recipes and IDs, even when their jobs are set to zero.
   const initial = initialPlots();
@@ -109,9 +132,14 @@ export function parseSnapshot(raw: string): Snapshot {
   const workshopIds = new Set(s.plots.flatMap((p, i) => ['farm', 'bakery', 'woodcutter'].includes(p) && i !== 11 && i !== 12 ? [`${p}@${i}`] : []));
   if (valley.buildings.length !== workshopIds.size + 2 || !['farm', 'bakery'].every(id => valley.buildings.some(b => b.id === id)) ||
     valley.buildings.some(b => !['farm', 'bakery'].includes(b.id) && !workshopIds.has(b.id)) ||
+    valley.buildings.some(b => {
+      const kind = b.id.split('@')[0]! as 'farm' | 'bakery' | 'woodcutter';
+      const expected = workshopRecipes[kind];
+      return !expected || !sameJson(b.inputs, expected.inputs) || !sameJson(b.outputs, expected.outputs);
+    }) ||
     valley.buildings.some(b => b.jobs > (b.id.includes('@') ? 2 : 12) || !integer(b.priority) || b.priority > 10) ||
     valley.housing !== s.plots.filter(p => p === 'house').length * 4 ||
-    valley.capacity !== s.plots.filter(p => p === 'warehouse').length * 100 + 100) invalid('la correspondencia entre solares y edificios');
+    valley.capacity !== s.plots.filter(p => p === 'warehouse').length * 100 + 100) invalid('la correspondencia entre solares, recetas y edificios');
   const paused = new Set<string>();
   for (const [id, jobs] of s.pausedJobs) {
     if (paused.has(id) || !workshopIds.has(id) || jobs < 1 || jobs > 2 || valley.buildings.find(b => b.id === id)?.jobs !== 0) invalid('los talleres pausados');
@@ -119,17 +147,47 @@ export function parseSnapshot(raw: string): Snapshot {
   }
   if (s.streak > state.tick || s.failed !== (valley.population === 0) || (s.streak >= 10 && !s.won) ||
     s.won !== (s.milestones.supply !== null)) invalid('el progreso de la partida');
-  for (const [id, tick] of Object.entries(s.milestones)) if (tick !== null && (tick < 1 || tick > state.tick || (id === 'supply' && tick < 10) || (id === 'solvency' && tick < 15))) invalid('los hitos');
+  const milestoneMinTicks: Record<string, number> = { supply: 10, neighborhood: 24, city: 44, production: 1, solvency: 15 };
+  for (const [id, tick] of Object.entries(s.milestones))
+    if (tick !== null && (tick < (milestoneMinTicks[id] ?? 1) || tick > state.tick)) invalid('los hitos');
   if (s.history.length !== Math.min(state.tick, 12) || s.history.some((h, i) =>
     h.tick !== state.tick - s.history.length + i + 1 || h.supplied !== (h.valleyBreadCoverage >= 1 - 1e-9))) invalid('el historial');
+  let trailingStreak = 0;
+  for (let i = s.history.length - 1; i >= 0; i--) {
+    const h = s.history[i]!;
+    const prevPop = i > 0 ? s.history[i - 1]!.valleyPopulation : h.tick === 1 ? 12 : undefined;
+    const beforeOk = i === s.history.length - 1 && s.report
+      ? s.report.towns.valley!.local.demography.before.population >= 12
+      : prevPop === undefined || prevPop >= 12;
+    if (h.supplied && h.valleyPopulation >= 12 && beforeOk) trailingStreak++;
+    else break;
+  }
+  if (s.history.length === 0) {
+    if (s.streak !== 0) invalid('la racha inicial');
+  } else if (trailingStreak < s.history.length || state.tick <= 12) {
+    if (s.streak !== trailingStreak) invalid('la correspondencia entre racha e historial');
+  } else if (s.streak < trailingStreak) {
+    invalid('la correspondencia entre racha e historial');
+  }
   if (s.report === null ? state.tick !== 0 : s.report.tick !== state.tick || state.tick === 0) invalid('el informe del último turno');
   if (s.report) {
     const r = s.report;
     if (Object.keys(r.towns).length !== 3 || Object.keys(r.quotes).length !== 3) invalid('los pueblos del informe');
+    const validProductionId = (townId: string, id: string) => {
+      if (townId !== 'valley') return canonical.towns.find(t => t.id === townId)!.village.buildings.some(b => b.id === id);
+      if (id === 'farm' || id === 'bakery') return true;
+      const m = /^(farm|bakery|woodcutter)@(\d+)$/.exec(id);
+      if (!m) return false;
+      const idx = Number(m[2]);
+      return idx >= 0 && idx < initial.length && idx !== 11 && idx !== 12;
+    };
     for (const t of state.towns) {
       const tr = r.towns[t.id], d = tr?.local.demography, history = t.village.demography.history;
       if (!tr || !r.quotes[t.id] || !d || d.samples !== history.length || d.window !== t.village.demography.window ||
           d.after.population !== t.village.population) invalid('la demografía del informe');
+      if (tr!.local.production.some(p => !validProductionId(t.id, p.id)) ||
+          tr!.autonomy?.actions.some(a => a.building !== undefined && !validProductionId(t.id, a.building)))
+        invalid('los edificios del informe');
       for (const g of ['bread', 'salt', 'tools'] as const) {
         const scale = history.reduce((max, h) => Math.max(max, h.demand[g]), 0);
         const expected = scale === 0 ? undefined : normalize(history.reduce((n, h) => n + h.consumed[g] / scale, 0) / history.reduce((n, h) => n + h.demand[g] / scale, 0));

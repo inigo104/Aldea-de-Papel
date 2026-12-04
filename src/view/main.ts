@@ -15,7 +15,10 @@ let friendlyMessage = '';
 let friendlyError = false;
 const names: Record<Good, string> = { grain: 'Grano', bread: 'Pan', wood: 'Madera', iron: 'Hierro', tools: 'Herramientas', salt: 'Sal' };
 const buildings: Record<string, string> = { farm: 'Granja', bakery: 'Panadería', mine: 'Mina', woodcutter: 'Aserradero', smith: 'Herrería', saltworks: 'Salinas' };
-const buildingName = (id: string) => buildings[id.split('@')[0]!] ?? id;
+const buildingName = (id: string) => {
+  const kind = id.split('@')[0]!;
+  return Object.hasOwn(buildings, kind) ? buildings[kind]! : id;
+};
 const failures: Record<Failure, string> = { disabled: 'Comercio detenido', 'no-route': 'Sin ruta', 'no-seller': 'Sin vendedor con excedentes', reserve: 'El vendedor conserva sus reservas', price: 'Precio fuera del límite', money: 'Tesorería insuficiente', route: 'Ruta llena', space: 'Almacén lleno o reservado', extinct: 'Pueblo sin habitantes' };
 const reasons: Record<string, string> = { extinct: 'Sin habitantes', 'warming-up': 'Reuniendo datos de consumo', hunger: 'Escasez de pan sostenida', emigration: 'Emigración por hambre', needs: 'Faltan sal o herramientas', housing: 'Viviendas completas', growing: 'Preparando crecimiento', growth: 'Nuevo habitante' };
 const stopped = { workers: 'Faltan trabajadores', inputs: 'Faltan materias primas', capacity: 'Almacén sin espacio' };
