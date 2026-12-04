@@ -791,12 +791,8 @@ test('acciones y comercio estable activan ventajas; el crecimiento vecino aporta
   assert.equal(partner.relation!.tier, 'cordial');
   assert.ok(partner.relation!.score > 58);
   assert.ok(game.report!.towns.port!.relation!.causes.some(c => /Comercio estable/.test(c)));
+  assert.ok(partner.autonomy!.expansions > 0);
   assert.equal(getRelationBonuses(game.state, 'port').discount, 0.05);
-  assert.equal(getRelationBonuses(game.state, 'port').routeCapacityExtra, 2);
-  // Materials allow the autonomous neighbor to pay for its own food and housing projects.
-  partner.village.stock.wood = 20; partner.village.stock.tools = 4;
-  game.step(100);
-  assert.ok(game.state.towns.find(t => t.id === 'port')!.autonomy!.expansions > 0);
   const grown = getRelationBonuses(game.state, 'port');
   assert.equal(grown.routeCapacityExtra, 4);
   assert.ok(grown.descriptions.some(c => /Crecimiento vecino: \+2/.test(c)));

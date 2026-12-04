@@ -1,5 +1,5 @@
 import { goods, type Good, type Stock } from '../sim/engine.js';
-import { getRelationBonuses, RELATION_LABELS, type FriendlyActionKind, type Failure, type Town, type TownReport } from '../sim/region.js';
+import { getRelationBonuses, RELATION_LABELS, RELATION_RULES, type FriendlyActionKind, type Failure, type Town, type TownReport } from '../sim/region.js';
 import { Game, scenarios, type Scenario } from './game.js';
 import { canDemolishPlot, construction, type Tool } from './settlement.js';
 import './styles.css';
@@ -32,9 +32,14 @@ function relationSection(t: Town, report?: TownReport): string {
   const bonuses = getRelationBonuses(game.state, t.id);
   const wait = Math.max(0, relation.cooldownUntilTick - game.state.tick);
   const agreement = Math.max(0, relation.agreementUntilTick - game.state.tick);
+  const recentGifts = relation.recentGifts.filter(tick => tick > game.state.tick - RELATION_RULES.giftWindowTicks);
+  const giftWindowWait = recentGifts.length >= RELATION_RULES.maxRecentGifts
+    ? Math.max(0, recentGifts[0]! + RELATION_RULES.giftWindowTicks - game.state.tick) : 0;
   const blocked = game.failed ? 'Partida terminada: reinicia para realizar acciones.' : game.playing ? 'Reloj en marcha: pausa para realizar acciones.' : wait ? `En espera: faltan ${wait} turnos (ticks).` : '';
   const controls = (kind: FriendlyActionKind, label: string, cost: string, detail: string) => {
-    const reason = blocked || (kind === 'agreement' && agreement ? `Acuerdo ya activo durante ${agreement} turnos más.` : '');
+    const reason = blocked
+      || (kind === 'agreement' && agreement ? `Acuerdo ya activo durante ${agreement} turnos más.` : '')
+      || (kind === 'gift' && giftWindowWait ? `Límite de 2 envíos en ${RELATION_RULES.giftWindowTicks} turnos: faltan ${giftWindowWait} turnos.` : '');
     return `<div class="friendly-action"><h4>${label}</h4><p id="${kind}-terms"><b>Coste: ${cost}.</b> ${detail}</p>
       <button id="friendly-${kind}" type="button" data-friendly="${kind}" aria-describedby="${kind}-terms ${kind}-reason" ${reason ? 'disabled' : ''}>${label}</button>
       <p id="${kind}-reason" class="small">${reason || 'Disponible con confirmación del coste.'}</p>
