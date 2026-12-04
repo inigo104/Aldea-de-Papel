@@ -932,11 +932,15 @@ test('agreement transfers exact currency, has a fixed duration and cooldown shar
   const almost = advanceTicks(r.state, 14);
   assert.equal(getRelationBonuses(almost, 'peak').discount, 0.1);
   assert.throws(() => performFriendlyAction(almost, 'peak', 'gift'), /espera.*1 ticks/);
-  const expired = advanceRegion(almost, { trade: false });
-  assert.equal(expired.report.towns.peak!.relation!.bonuses.discount, 0);
-  assert.ok(expired.report.towns.peak!.relation!.causes.some(c => c.includes('vencido')));
-  assert.doesNotThrow(() => performFriendlyAction(expired.state, 'peak', 'agreement'));
-  assert.equal(partner(performFriendlyAction(expired.state, 'peak', 'agreement').state, 'peak').cash, 124);
+  const lastTurn = advanceRegion(almost, { trade: false });
+  assert.equal(lastTurn.report.towns.peak!.relation!.bonuses.discount, 0.1);
+  assert.equal(lastTurn.report.towns.peak!.relation!.bonuses.routeCapacityExtra, 2);
+  assert.ok(lastTurn.report.towns.peak!.relation!.causes.some(c => c.includes('vencido')));
+  assert.equal(getRelationBonuses(lastTurn.state, 'peak').discount, 0);
+  const afterExpiry = advanceRegion(lastTurn.state, { trade: false });
+  assert.equal(afterExpiry.report.towns.peak!.relation!.bonuses.discount, 0);
+  assert.doesNotThrow(() => performFriendlyAction(lastTurn.state, 'peak', 'agreement'));
+  assert.equal(partner(performFriendlyAction(lastTurn.state, 'peak', 'agreement').state, 'peak').cash, 124);
 });
 
 test('repeated gifts have diminishing gains, a bounded window, independent partner cooldowns and a hard score cap', () => {

@@ -136,12 +136,12 @@ const reserve = (t: Town, g: Good) => g === 'bread'
 const isPartner = (t: Town) => t.id === 'port' || t.id === 'peak';
 
 /** Read-only terms; routes and prices themselves remain unchanged. */
-export function getRelationBonuses(s: Region, partnerId: string): RelationBonuses {
+export function getRelationBonuses(s: Region, partnerId: string, asOfTick = s.tick): RelationBonuses {
   const t = s.towns.find(t => t.id === partnerId && isPartner(t));
   const result: RelationBonuses = { discount: 0, routeCapacityExtra: 0, growthPopulation: 0, descriptions: [] };
   if (!t || !t.village.population || !s.towns.some(t => t.id === 'valley' && t.village.population > 0)) return result;
   const r = t.relation ?? createPartnerRelation();
-  const agreement = s.tick < r.agreementUntilTick;
+  const agreement = asOfTick < r.agreementUntilTick;
   const close = r.tier === 'cordial' || r.tier === 'allied';
   const grown = t.village.population > 12 || (t.autonomy?.expansions ?? 0) > 0;
   result.discount = agreement || r.tier === 'allied' ? 0.1 : close ? 0.05 : 0;
@@ -153,9 +153,9 @@ export function getRelationBonuses(s: Region, partnerId: string): RelationBonuse
   if (result.growthPopulation) result.descriptions.push(`Población vecina: +${result.growthPopulation} habitantes generan ${n(result.growthPopulation * (t.village.demandPerPerson.bread ?? 0))} panes de demanda natural adicional por tick; producción sujeta a trabajo e insumos.`);
   return result;
 }
-const routeCapacity = (s: Region, r: Route) => Math.min(MAX_QUANTITY, add(r.capacity,
-  r.a === 'valley' ? getRelationBonuses(s, r.b).routeCapacityExtra :
-  r.b === 'valley' ? getRelationBonuses(s, r.a).routeCapacityExtra : 0));
+const routeCapacity = (s: Region, r: Route, asOfTick = s.tick) => Math.min(MAX_QUANTITY, add(r.capacity,
+  r.a === 'valley' ? getRelationBonuses(s, r.b, asOfTick).routeCapacityExtra :
+  r.b === 'valley' ? getRelationBonuses(s, r.a, asOfTick).routeCapacityExtra : 0));
 
 function advanceRelation(s: Region, t: Town, dispatches: Cargo[], bonuses: RelationBonuses): RelationReport {
   const r = t.relation ??= createPartnerRelation();
@@ -226,7 +226,7 @@ export function performFriendlyAction(state: Region, partnerId: string, action: 
   r.cooldownUntilTick = s.tick + spec.cooldownTicks;
   r.score = Math.min(100, add(r.score, gain)); r.tier = relationTier(r.score);
   const message = action === 'gift' ? `Envío solidario: 6 panes en tránsito, llegada en tick ${cargo!.eta}; afinidad +${n(r.score - before.score)}; espera de 10 ticks. Segundo envío en 30 ticks aporta la mitad; máximo dos.` :
-    `Acuerdo preferente: 12 monedas transferidas al socio; afinidad +${n(r.score - before.score)}; condiciones activas hasta tick ${r.agreementUntilTick} (excluido), espera de 15 ticks.`;
+    `Acuerdo preferente: 12 monedas transferidas al socio; afinidad +${n(r.score - before.score)}; condiciones activas durante 15 turnos (hasta el cierre del tick ${r.agreementUntilTick}), espera de 15 ticks.`;
   const effect: FriendlyActionResult = { kind: action, partnerId, tick: s.tick,
     cost: { stock: { ...emptyStock(), bread: spec.bread }, cash: spec.cash },
     cooldownUntilTick: r.cooldownUntilTick, agreementUntilTick: r.agreementUntilTick,
@@ -491,7 +491,8 @@ export function advanceRegion(state: Region, { trade = true }: { trade?: boolean
       ...(autonomy ? { autonomy } : {}),
     } });
   }
-  const bonuses = Object.fromEntries(s.towns.filter(isPartner).map(t => [t.id, getRelationBonuses(s, t.id)]));
+  const turnTick = s.tick - 1;
+  const bonuses = Object.fromEntries(s.towns.filter(isPartner).map(t => [t.id, getRelationBonuses(s, t.id, turnTick)]));
   const failures = new Map<string, Failure>();
   const key = (t: Town, g: Good) => JSON.stringify([t.id, g]);
   // Keep the offer that passed the most checks, rather than the last route visited.
@@ -502,7 +503,7 @@ export function advanceRegion(state: Region, { trade = true }: { trade?: boolean
   if (trade) for (const r of sorted(s.routes)) for (const from of [r.a, r.b].sort(compare)) {
     const seller = s.towns.find(t => t.id === from)!;
     const buyer = s.towns.find(t => t.id === (from === r.a ? r.b : r.a))!;
-    const capacity = routeCapacity(s, r);
+    const capacity = routeCapacity(s, r, turnTick);
     const cargo: Cargo = { id: JSON.stringify([s.tick, r.id, from]), route: r.id, from, to: buyer.id,
       sentAt: s.tick, eta: s.tick + r.delay, stock: emptyStock(), prices: emptyStock(), paid: 0,
       ...(capacity > r.capacity ? { capacityAtDispatch: capacity } : {}) };
