@@ -83,3 +83,15 @@ main, main > *, .table-wrap { min-width: 0; }
 .neighbor-decisions li p { margin: 4px 0; }
 .neighbor-blocked { border-left: 3px solid #9c7435; padding-left: 12px; }
 #towns .partner-activity { display: block; margin-top: 5px; color: #315a48; }
+
+.partner-relation { margin-block: 18px; min-width: 0; overflow-wrap: anywhere; }
+.partner-relation h3 { margin-top: 0; }
+.partner-relation ul { padding-left: 20px; }
+.friendly-action { border-top: 1px dashed #adb7a6; padding-top: 8px; margin-top: 16px; }
+.friendly-action h4 { margin: 8px 0; }
+.friendly-action button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; margin-bottom: 8px; }
+.friendly-confirm { border-left: 3px solid #9c7435; padding-left: 12px; }
+#friendly-status[role=alert] { color: #923d22; font-weight: 650; }
+#friendly-status:empty { margin: 0; }
+.gift-cargo { border-left: 3px solid #9c7435; padding-left: 12px; background: #fbefd5; }
+#towns .partner-affinity { display: block; font-weight: 650; margin-top: 5px; }

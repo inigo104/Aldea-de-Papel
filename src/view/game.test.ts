@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from './game.js';
-import { validateRegion } from '../sim/region.js';
+import { getRelationBonuses, validateRegion } from '../sim/region.js';
 import { goods } from '../sim/engine.js';
 import { canDemolishPlot, demolish } from './settlement.js';
 
@@ -705,5 +705,114 @@ test('todos los controles de Game editan solo Valle Verde en los cuatro escenari
       }
     }
     validateRegion(game.state);
+  }
+});
+
+
+test('acciones amistosas descuentan costes reales, registran envío y acuerdo y conservan las 300 monedas', () => {
+  const game = new Game('balance'), initial = structuredClone(game.state);
+  const gift = game.friendlyAction('port', 'gift');
+  assert.equal(game.state.towns[0]!.village.stock.bread, initial.towns[0]!.village.stock.bread - 6);
+  assert.equal(gift.cost.stock.bread, 6);
+  assert.equal(gift.relation.delta, 8);
+  assert.equal(game.state.towns.find(t => t.id === 'port')!.relation!.score, 58);
+  assert.equal(game.state.cargo.length, 1);
+  assert.equal(game.state.cargo[0]!.kind, 'gift');
+  assert.equal(game.state.cargo[0]!.stock.bread, 6);
+  assert.equal(game.state.cargo[0]!.eta, game.state.tick + 1);
+  assert.match(game.log[0]!, /6 panes.*afinidad \+8.*10 ticks/);
+  assertEconomy(game);
+  const agreement = game.friendlyAction('peak', 'agreement');
+  assert.equal(agreement.cost.cash, 12);
+  assert.equal(agreement.relation.delta, 4);
+  assert.equal(game.state.towns[0]!.cash, initial.towns[0]!.cash - 12);
+  assert.equal(game.state.towns.find(t => t.id === 'peak')!.cash, initial.towns.find(t => t.id === 'peak')!.cash + 12);
+  assert.equal(game.state.towns.find(t => t.id === 'peak')!.relation!.score, 54);
+  assert.deepEqual(game.lastFriendlyAction, agreement);
+  assert.match(game.log[0]!, /12 monedas.*afinidad \+4.*15 ticks/);
+  assertEconomy(game);
+  game.step();
+  assert.ok(game.report!.arrivals.some(c => c.kind === 'gift'));
+  assertEconomy(game);
+  game.reset();
+  assert.deepEqual(game.state, initial);
+  assert.equal(game.lastFriendlyAction, undefined);
+  assert.ok(game.state.towns.slice(1).every(t => t.relation!.score === 50 && t.relation!.tier === 'neutral'));
+});
+
+test('acciones rechazan espera, reloj en marcha y partida terminada sin cambios parciales', () => {
+  for (const [partner, action] of [['port', 'gift'], ['peak', 'agreement']] as const) {
+    const game = new Game('balance');
+    game.friendlyAction(partner, action);
+    const before = structuredClone(game.state), log = [...game.log], last = structuredClone(game.lastFriendlyAction);
+    assert.throws(() => game.friendlyAction(partner, action), /en espera/);
+    game.playing = true;
+    assert.throws(() => game.friendlyAction(partner, action), /Pausa/);
+    game.playing = false; game.failed = true;
+    assert.throws(() => game.friendlyAction(partner, action), /terminado/);
+    assert.deepEqual(game.state, before);
+    assert.deepEqual(game.log, log);
+    assert.deepEqual(game.lastFriendlyAction, last);
+    assertEconomy(game);
+  }
+});
+
+test('Game conserva el error exacto por pan, dinero, ruta y espacio insuficientes', () => {
+  for (const problem of ['bread', 'cash', 'route', 'space'] as const) {
+    const game = new Game('balance');
+    if (problem === 'bread') game.state.towns[0]!.village.stock.bread = 0;
+    if (problem === 'cash') { game.state.towns[0]!.cash = 0; game.state.towns[1]!.cash += 100; }
+    if (problem === 'route') game.state.routes = [];
+    if (problem === 'space') {
+      const village = game.state.towns[1]!.village;
+      village.stock.wood += village.capacity - goods.reduce((sum, g) => sum + village.stock[g], 0);
+    }
+    const before = structuredClone(game.state);
+    assert.throws(() => game.friendlyAction('port', problem === 'cash' ? 'agreement' : 'gift'),
+      { message: problem === 'bread' ? 'Pan insuficiente: el envío solidario cuesta 6 panes reales de Valle Verde.' :
+        problem === 'cash' ? 'Tesorería insuficiente: el acuerdo cuesta 12 monedas de Valle Verde.' :
+        problem === 'route' ? 'Falta una ruta para el envío solidario.' : 'Falta espacio en destino para reservar los 6 panes del envío.' });
+    assert.deepEqual(game.state, before);
+    assert.equal(game.lastFriendlyAction, undefined);
+    assertEconomy(game);
+  }
+});
+
+test('acciones y comercio estable activan ventajas; el crecimiento vecino aporta caudal explicado', () => {
+  const game = new Game('balance');
+  assert.deepEqual(getRelationBonuses(game.state, 'peak').descriptions, []);
+  game.friendlyAction('port', 'gift');
+  game.friendlyAction('peak', 'agreement');
+  assert.equal(getRelationBonuses(game.state, 'peak').discount, 0.1);
+  assert.equal(getRelationBonuses(game.state, 'peak').routeCapacityExtra, 2);
+  game.step(200);
+  assertEconomy(game);
+  const partner = game.state.towns.find(t => t.id === 'port')!;
+  assert.equal(partner.relation!.tier, 'cordial');
+  assert.ok(partner.relation!.score > 58);
+  assert.ok(game.report!.towns.port!.relation!.causes.some(c => /Comercio estable/.test(c)));
+  assert.equal(getRelationBonuses(game.state, 'port').discount, 0.05);
+  assert.equal(getRelationBonuses(game.state, 'port').routeCapacityExtra, 2);
+  // Materials allow the autonomous neighbor to pay for its own food and housing projects.
+  partner.village.stock.wood = 20; partner.village.stock.tools = 4;
+  game.step(100);
+  assert.ok(game.state.towns.find(t => t.id === 'port')!.autonomy!.expansions > 0);
+  const grown = getRelationBonuses(game.state, 'port');
+  assert.equal(grown.routeCapacityExtra, 4);
+  assert.ok(grown.descriptions.some(c => /Crecimiento vecino: \+2/.test(c)));
+  game.step();
+  assert.equal(game.report!.towns.port!.relation!.bonuses.routeCapacityExtra, 4);
+  assertEconomy(game);
+});
+
+test('ganar sin comercio, acciones ni bonificaciones conserva la relación inicial neutral', () => {
+  const game = new Game('balance');
+  game.state.routes = [];
+  winByStepping(game);
+  assert.equal(game.lastFriendlyAction, undefined);
+  for (const partner of game.state.towns.slice(1)) {
+    assert.equal(partner.relation!.score, 50);
+    assert.equal(partner.relation!.tier, 'neutral');
+    assert.deepEqual(getRelationBonuses(game.state, partner.id).descriptions, []);
   }
 });
