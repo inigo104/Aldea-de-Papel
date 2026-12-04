@@ -1,9 +1,14 @@
 # Aldea de Papel: diseño y plan inicial
 
-Estado: diseño de referencia. El usuario ha autorizado empezar el desarrollo;
+Estado: diseño de referencia actualizado con el nuevo rumbo confirmado por el usuario.
+Existe un prototipo jugable; las entregas 7–10 describen cambios pendientes, no capacidades ya implementadas;
 el alcance y el avance se siguen en [la checklist de demo](checklist-demo.md).
 Las cifras y reglas aún no implementadas siguen siendo propuestas.
 Inspiración: Patrician III y Cultures 2; no pretende reproducir todos sus sistemas.
+
+El diseño inicial y su validación se conservan como antecedentes: las notas de
+evolución identifican las reglas sustituidas. La sección 11 recoge únicamente
+la revisión original y no valida esta ampliación.
 
 ## 1. Requisitos y decisiones propuestas
 
@@ -17,12 +22,25 @@ Requisitos expresados por el usuario:
 - Explicar producción, escasez, intercambios y causas de los cambios demográficos.
 - Combinar diseño directo de edificios productivos y solares residenciales con
   viviendas que surgen de forma autónoma cuando hay bienestar y materiales.
-- Centrar esta primera ampliación en Valle Verde; los vecinos se gestionan solos.
+- Valle Verde es TU ciudad: sus necesidades, expansión e hitos definen la
+  progresión y sus condiciones locales de derrota; no abastecer a un vecino
+  nunca causa derrota ni bloquea una meta obligatoria.
+- Puerto Blanco y Pico Gris sostienen su alimentación básica sin Valle Verde y
+  deciden por sí mismos trabajo, reservas y expansión con lógica determinista observable.
+- El crecimiento vecino es una bonificación: más excedentes de su especialidad,
+  poder de compra o capacidad comercial; nunca una obligación de mantenerlo.
+- No construir ni editar puestos o políticas en ciudades vecinas. Influir solo
+  de forma indirecta y menor mediante comercio y amistad: gestos, envíos puntuales
+  o acuerdos acotados, con coste real y efectos explicados.
 - Mantener turnos con explicaciones por ahora, con tiempo real con pausa como
   dirección posterior. El núcleo discreto permite mantener las reglas económicas.
-- Alcance asumible para una persona con ayuda de IA. Esta entrega es solo documentación.
+- Alcance asumible para una persona con ayuda de IA. La mayoría del desarrollo,
+  QA y revisiones se delega en subagentes de Sol, con entregas pequeñas y verificables.
+  Esta actualización concreta solo modifica documentación.
 
-Estas cinco elecciones cambian el alcance y siguen siendo propuestas, no respuestas confirmadas:
+Antecedente del diseño inicial: estas cinco elecciones se presentaron como propuestas,
+no como respuestas del usuario. La checklist registra después la adopción de web local,
+TypeScript, población agregada y ticks discretos como punto de partida:
 
 | Pregunta | Recomendación inicial | Motivo |
 | --- | --- | --- |
@@ -32,18 +50,28 @@ Estas cinco elecciones cambian el alcance y siguen siendo propuestas, no respues
 | ¿Qué modelo de tiempo? | Ticks discretos, con pausa, paso y velocidades. | Reproducir y comparar escenarios. Un tick no tiene aún equivalencia histórica. |
 | ¿Qué plataforma? | Web local, TypeScript + Vite y SVG/HTML. | Facilitar inspección, ajustes y pruebas sin instalar un motor. |
 
-La revisión de esta PR permite discutir estas elecciones; no debe atribuirlas retrospectivamente al usuario.
+La revisión original permitía discutir estas elecciones; no deben atribuirse retrospectivamente al usuario.
 Si cambia alguna, se actualizan aquí sus consecuencias antes de implementar la fase afectada.
 
 ## 2. Concepto y bucle
 
-El jugador administra una aldea especializada dentro de una región interdependiente.
-Decide infraestructura, reparto del trabajo y reglas comerciales; la simulación ejecuta las tareas.
+El jugador administra Valle Verde: sostener su población y desarrollar su ciudad
+es el objetivo principal. Decide infraestructura, reparto del trabajo y reglas
+comerciales locales; la simulación ejecuta las tareas. Puerto Blanco y Pico Gris
+son socios externos autosuficientes en subsistencia, con especialidades útiles
+para la prosperidad y oportunidades adicionales cuando crecen.
 
-1. Observar existencias, cobertura de alimento, empleo, vivienda, rutas y tesorería.
+Evolución respecto al prototipo: el objetivo regional de diez turnos abasteciendo
+a al menos 36 habitantes y el fracaso al vaciarse cualquier pueblo son antecedentes
+implementados. La entrega 7 los sustituirá por condiciones de Valle Verde: racha
+de alimento local, población local sostenida y después hitos urbanos/económicos.
+La derrota básica será la extinción de Valle Verde; cualquier condición adicional
+debe ser local, explícita y comprobable. Un problema vecino solo modifica oportunidades.
+
+1. Observar primero existencias, alimento, empleo, vivienda y tesorería de Valle Verde; después sus rutas y socios.
 2. Identificar una causa: falta de trabajadores, insumos, capacidad comercial o compradores solventes.
-3. Cambiar una prioridad, una reserva comercial o, más adelante, construir un edificio.
-4. Avanzar el tiempo y comparar producción, consumo, entregas y satisfacción.
+3. Cambiar una prioridad o reserva local, construir en Valle Verde o elegir un intercambio o gesto amistoso con coste visible.
+4. Avanzar el tiempo y comparar producción, consumo, entregas y avance hacia los hitos locales.
 
 Ejemplo: priorizar la panadería aumenta el pan exportable, pero resta trabajo a la tala.
 Una reserva de alimento demasiado baja permite financiar herramientas a costa del margen alimentario.
@@ -62,13 +90,31 @@ La interfaz debe explicar ambos efectos con cifras y motivos.
 | Comercio | Reglas persistentes con reservas, límites de precio y dinero disponible. | Redistribuye bienes y moneda; no crea ninguno. |
 | Crecimiento | Inmigración/emigración abstractas con persistencia y límites. | Cambia consumo y fuerza laboral; exige capacidad real para sostenerlos. |
 
-Control directo posterior: construir/demoler, configurar rutas y controlar el reloj.
-Por políticas: prioridades laborales, reservas, objetivos de importación y precios límite.
+Control directo en Valle Verde: construir/demoler, controlar el reloj y configurar
+su participación comercial. Por políticas locales: prioridades laborales, reservas,
+objetivos de importación y precios límite. Ninguno de estos controles edita vecinos.
 Autónomo: asignaciones, producción, consumo, viajes, transacciones y evolución de población.
-Los vecinos usan las mismas reglas y políticas iniciales fijas; no necesitan planificador de construcción.
+Evolución: el prototipo inicial usaba políticas vecinas fijas y no necesitaba
+planificador de construcción. El rumbo confirmado exige una IA acotada para cada
+vecino, con las mismas restricciones de trabajo, materiales, dinero y capacidad:
+
+- Al inicio del tick, decidir desde el estado cerrado anterior; aplicar ajustes
+  de prioridades, puestos y reservas antes de cotizar y asignar trabajo.
+- Priorizar la cadena alimentaria y su margen de seguridad; moderar excedentes
+  cuando ocupen el almacén, sin reasignaciones oportunistas dentro del tick.
+- Con prosperidad sostenida, evaluar una única ampliación por decisión: vivienda,
+  producción o almacén, con costes reales, suelo finito y umbrales de espera.
+- Antes de aumentar población, comprobar que la capacidad alimentaria local
+  sostiene también la nueva demanda sin importaciones. Bloquear el crecimiento
+  que comprometa la subsistencia.
+- Usar desempates estables y registrar decisión, motivo, coste y bloqueo; mismos
+  estado y órdenes producen la misma secuencia, sin rescates ni recursos gratuitos.
+
+Los parámetros y la cadencia se fijarán en la entrega 8. No se necesita un
+planificador general: unas reglas de prioridad y límites explícitos deben bastar.
 El reparto laboral sigue prioridades sin anticipar insumos ni espacio: un puesto asignado puede quedar parado,
 con el motivo visible; no hay reasignación oportunista dentro del tick.
-En la fase observable los tres pueblos son autónomos; en la interactiva el jugador gestiona Valle Verde.
+El jugador gestiona únicamente Valle Verde; los inspectores vecinos son de consulta, incluidas sus decisiones autónomas.
 
 Las fichas visuales futuras representan actividad agregada: no almacenan bienes ni determinan producción.
 La primera cuadrícula sirve para colocar edificios; penalizaciones por distancia quedan fuera del mínimo observable.
@@ -103,19 +149,25 @@ Las rutas son una capacidad del asentamiento; no requieren otro edificio en esta
 | Asentamiento | Grano | Madera | Sal | Hierro | Intercambio esperado |
 | --- | --- | --- | --- | --- | --- |
 | Valle Verde, llanura | Alto | Medio | Ausente | Ausente | Exporta pan; importa sal y herramientas. |
-| Puerto Blanco, costa | Bajo | Bajo | Alto | Ausente | Exporta sal; importa pan y herramientas. |
-| Pico Gris, montaña | Bajo | Alto | Ausente | Alto | Exporta herramientas; importa pan y sal. |
+| Puerto Blanco, costa | Bajo, suficiente para subsistencia | Bajo | Alto | Ausente | Exporta sal; puede comprar pan adicional y herramientas para prosperar. |
+| Pico Gris, montaña | Bajo, suficiente para subsistencia | Alto | Ausente | Alto | Exporta herramientas; puede comprar pan adicional y sal para prosperar. |
 
 Cada pueblo dispone de panadería; Pico Gris concentra la herrería inicial.
 La disponibilidad del recurso limita extracción; la manufactura requiere insumos, no una prohibición arbitraria por bioma.
-Se probará una capacidad alimentaria local reducida en costa y montaña: no se presupone que alcance para su población inicial.
+Evolución: el diseño inicial proponía capacidad alimentaria reducida sin garantizar
+que sostuviese la población inicial de costa y montaña. Esa dependencia se sustituye:
+cada vecino debe producir y almacenar alimento suficiente para su población sin
+comercio, con margen laboral y de capacidad verificable durante 1.000 ticks.
+La menor eficiencia agrícola mantiene la especialización; comprar pan puede liberar
+trabajo para exportaciones, pero dejar de comprarlo no debe provocar hambre.
+Reservas iniciales no cuentan como prueba de autosuficiencia.
 Todos empiezan con reservas y tesorería declaradas para cubrir la puesta en marcha de las rutas.
 La región inicial tiene tres rutas bidireccionales, una por cada pareja de pueblos.
 Los biomas bastan para validar especialización. Facciones, estratos, estaciones y eventos quedan para después.
 
 ## 5. Reglas económicas que evitan ambigüedades
 
-Propuesta de contrato para especificar y probar antes de la simulación regional:
+Contrato económico de referencia, ampliado para las entregas pendientes:
 
 - Una moneda regional y tesorerías agregadas. Sin salarios, mercado doméstico ni comerciante externo.
 - La ruta es transporte compartido: un comprador paga al vendedor al despachar una entrega.
@@ -153,7 +205,9 @@ Propuesta de contrato para especificar y probar antes de la simulación regional
 La moneda total se conserva y las exportaciones deben financiar las importaciones a largo plazo.
 Reservas iniciales solo amortiguan el arranque: comprobar también flujos comerciales netos y tesorerías por pueblo.
 El valor de las ventas de sal de Puerto Blanco y de herramientas de Pico Gris debe cubrir sus importaciones
-recurrentes: el precio por unidad de esos bienes lentos debe compensar el volumen de pan importado.
+recurrentes de prosperidad o especialización. En el diseño original esto incluía
+pan indispensable; ahora el pan importado es opcional y la subsistencia vecina
+se sostiene localmente. La caja inicial no debe ocultar un déficit comercial persistente.
 No se presupone que los precios acotados garanticen este cierre. Si no cabe dentro de sus límites,
 se revisarán demanda, capacidades o grafo de intercambio antes de añadir crédito.
 La economía es cerrada respecto a bienes comerciales y moneda; la inmigración representa un exterior abstracto.
@@ -165,6 +219,27 @@ tramo final: sobrevivir gracias a la caja inicial no demuestra equilibrio.
 Los balances de existencias incluyen las cargas en tránsito; su salida y llegada
 no son producción nueva. Desactivar nuevos intercambios no cancela las compras
 ya despachadas ni devuelve su dinero.
+
+### Relación y bonificaciones indirectas (entrega 9, pendiente)
+
+Cada vecino tendrá un indicador de relación acotado y visible. El comercio
+estable y efectivo, medido en una ventana y con aportación limitada, podrá
+mejorarlo; cambiar políticas sin realizar intercambios no lo hará. No comerciar
+no crea una deuda de atención ni un castigo de subsistencia.
+
+Los gestos, favores/envíos puntuales o acuerdos preferentes deben mostrar antes
+de confirmar el coste para Valle Verde, el beneficio, la duración y el plazo de
+reutilización. No hay un botón gratuito de amistad ni bonificaciones infinitas
+por repetir envíos pequeños. Los envíos descuentan bienes, respetan capacidad
+y tránsito; los pagos transfieren moneda existente. La afinidad por sí sola no
+crea bienes ni dinero ni sustituye las necesidades de la ciudad.
+
+Crecimiento y afinidad pueden abrir excedentes de sal/herramientas, más demanda
+solvente, mayor caudal comercial o condiciones preferentes limitadas. La entrega
+9 elegirá un conjunto pequeño y fijará topes y contrapartidas antes de implementarlo;
+no se acumulan todas las ventajas por defecto. Todo beneficio muestra causa y
+magnitud, respeta tesorería/capacidad y mejora oportunidades para Valle Verde sin
+convertirse en requisito de victoria. La decisión final del vecino sigue siendo suya.
 
 ## 6. Necesidades, crecimiento y límites
 
@@ -199,7 +274,7 @@ Contrato de la segunda entrega local:
   bien/tick. Es un límite numérico de esta implementación local, no una regla
   histórica o un límite de población de diseño.
 
-En la simulación observable la vivienda y los puestos son fijos: el crecimiento tiene un techo explícito.
+En la simulación observable inicial la vivienda y los puestos eran fijos: el crecimiento tenía un techo explícito.
 En la fase interactiva, espacio y emplazamientos productivos finitos limitan ampliaciones; viviendas y edificios cuestan recursos.
 Un almacén lleno limita stock, pero por sí solo no limita población. No se afirma lo contrario.
 
@@ -224,11 +299,18 @@ Cada inspector muestra:
 El historial acotado conserva eventos importantes y series de población, balances y tesorería.
 Poder explicar un cambio es requisito de aceptación, no un añadido de pulido.
 
+La entrega 7 dará prioridad visual al plano, necesidades y metas de Valle Verde;
+los vecinos aparecerán como socios externos inspeccionables. En la entrega 8 su
+inspector añadirá decisión autónoma, motivo, cambio de puestos/reservas, siguiente
+condición de expansión y coste o bloqueo. En la entrega 9 añadirá relación,
+fuentes de variación y bonificaciones vigentes. Los balances incorporarán envíos
+amistosos y costes de acuerdos explícitos, sin esconderlos en consumo o comercio.
+
 ## 8. Desarrollo por fases; cada fase puede ser una PR pequeña
 
-La checklist divide la fase 1 en dos entregas pequeñas: producción/consumo
-primero, y necesidades temporales/vivienda/demografía después. La primera
-entrega local todavía no completa esta fase del diseño.
+El plan inicial siguiente se conserva como antecedente. La checklist registra
+las entregas 1–6 y sus comprobaciones, incluida la prueba externa aún pendiente;
+no deben reabrirse como si no existiera prototipo.
 
 | Fase | Qué se construirá | Qué debe comprobarse antes de avanzar |
 | --- | --- | --- |
@@ -248,6 +330,22 @@ Con comercio debe mejorar el acceso a bienes regionales sin vaciar sistemáticam
 si no ocurre, el experimento no valida todavía la economía aunque las rutas funcionen.
 Las cifras de población y velocidad son resultados de balance, no promesas de rendimiento.
 
+Plan vigente, en orden y dividido en slices que puedan revisarse por separado
+(véanse criterios completos en [la checklist](checklist-demo.md)):
+
+| Entrega | Slices propuestos | Criterio para avanzar |
+| --- | --- | --- |
+| 7. Tu ciudad | 7a metas y derrota locales en los cuatro escenarios; 7b jerarquía visual; 7c balance de expansión local. | Un vecino no determina victoria/derrota; recuperar Valle Verde y ampliar una cadena tiene resultados explicables. |
+| 8. Autonomía vecina | 8a subsistencia sin comercio; 8b decisiones de trabajo/reservas y su inspector; 8c crecimiento y expansión propios acotados. | 1.000 ticks sin comercio y sin hambre vecina; decisiones reproducibles y crecimiento respaldado por capacidad y costes. |
+| 9. Influencia indirecta | 9a relación por comercio estable; 9b una acción amistosa con coste; 9c bonificaciones acotadas por prosperidad/afinidad. | Coste y beneficio legibles, sin control directo ni obligación de cuidar vecinos; invariantes económicos conservados. |
+| 10. Partidas largas | 10a hitos de Valle Verde; 10b guardado local y exportación/importación; 10c balance prolongado y prueba externa. | Continuidad determinista al cargar, recuperación ante partida inválida y una persona externa completa el bucle y explica sus decisiones. |
+
+La mayoría del desarrollo, QA y revisiones se delegará en subagentes de Sol
+(GPT 6.1 Sol con esfuerzo medio por defecto). Cada slice tendrá alcance, criterios
+y evidencias propios, se integrará y verificará antes de pasar al siguiente;
+no se convierte una entrega completa en una única PR grande. Las tareas
+independientes pueden paralelizarse; las dependencias se resuelven en orden.
+
 ## 9. Riesgos y respuesta inicial
 
 | Riesgo | Señal observable | Respuesta dentro del alcance |
@@ -257,6 +355,11 @@ Las cifras de población y velocidad son resultados de balance, no promesas de r
 | Insolvencia permanente | Un pueblo importa más de lo que vende durante toda la prueba. | Mostrar saldo neto y ajustar especialización/demanda; no introducir crédito antes del diagnóstico. |
 | Crecimiento ilimitado | La población aumenta sin capacidad productiva adicional. | Vivienda fija al principio; después suelo y recursos finitos, además de cobertura sostenida. |
 | Automatización sin decisiones | Todas las prioridades dan el mismo resultado. | Comparar políticas con mano de obra y capacidad comercial escasas; si no cambia el resultado, revisar restricciones. |
+| Cuidar vecinos desplaza el juego local | La victoria exige pan o población de Puerto Blanco/Pico Gris. | Metas y derrota solo locales en entrega 7; subsistencia vecina sin comercio en entrega 8. |
+| Autosuficiencia aparente | Sobreviven agotando reservas o reduciendo su población. | Medir cobertura y producción final en 1.000 ticks sin comercio, sin hambre ni emigración alimentaria. |
+| Diplomacia como botón mágico | Gestos repetibles gratuitos o descuentos que crean riqueza sin límite. | Costes reales, topes, duración y espera explícitos; comprobar abuso de envíos mínimos y conservación. |
+| Crecimiento vecino rompe el balance | Excedentes ilimitados, compra sin caja o expansión que causa hambre. | Capacidad alimentaria antes de crecer, suelo/costes finitos y bonificaciones limitadas; comparar partidas largas con y sin ellas. |
+| IA opaca o sobredimensionada | No se puede explicar una decisión o requiere un planificador general. | Reglas deterministas acotadas e inspector con causas; verificar cada slice antes de ampliar. |
 | Causalidad confusa | Caídas sin motivo visible o fichas que contradicen datos. | Balances y motivos desde el núcleo; representación visual subordinada al estado. |
 
 ## 10. Solución técnica propuesta
