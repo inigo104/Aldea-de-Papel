@@ -1,5 +1,5 @@
-import { goods, type Good } from '../sim/engine.js';
-import type { Failure } from '../sim/region.js';
+import { goods, type Good, type Stock } from '../sim/engine.js';
+import type { Failure, Town, TownReport } from '../sim/region.js';
 import { Game, scenarios, type Scenario } from './game.js';
 import { canDemolishPlot, construction, type Tool } from './settlement.js';
 import './styles.css';
@@ -19,6 +19,18 @@ const fmt = (n: number) => n.toLocaleString('es', { maximumFractionDigits: 2 });
 const pct = (n: number | undefined) => n === undefined ? (game.report ? 'No aplicable' : 'Sin medir')
   : n >= 1 - 1e-9 ? '100 %' : n > 0.9999 ? '<100 %' : `${fmt(n * 100)} %`;
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const materials = (stock: Partial<Stock>) => goods.filter(g => (stock[g] ?? 0) > 0)
+  .map(g => `${fmt(stock[g]!)} ${names[g].toLowerCase()}`).join(' · ');
+function neighborDecisions(town: Town, report?: TownReport): string {
+  if (!town.autonomous) return '';
+  const a = town.autonomy, decisions = report?.autonomy;
+  const wait = a?.lastExpansionTick === null || !a ? 0 : Math.max(0, a.cooldownTicks - (game.state.tick - a.lastExpansionTick));
+  return `<section class="neighbor-decisions" aria-labelledby="neighbor-decisions-title"><h3 id="neighbor-decisions-title">Decisiones propias del socio</h3>
+    <p class="small">Gestión autónoma · solo consulta. Este socio cubre su propio alimento.</p>
+    ${a ? `<p>Ampliaciones / límite de suelo: <b>${a.expansions} / ${a.landLimit}</b>. Viviendas: <b>${town.village.housing} / ${a.housingLimit}</b> plazas. Límite de almacén: ${fmt(a.capacityLimit)}.</p><p>Cadencia: una ampliación cada ${a.cooldownTicks} turnos. ${wait ? `En espera: faltan ${wait} turnos.` : 'Sin espera de cadencia pendiente.'}</p>` : '<p>Límites de expansión sin medir.</p>'}
+    ${decisions ? `<ul>${decisions.actions.length ? decisions.actions.map(action => `<li><b>${esc(action.message)}</b><p>Motivo: ${esc(action.reason)}</p>${action.cost && materials(action.cost) ? `<p class="small">Coste: ${materials(action.cost)}.</p>` : ''}</li>`).join('') : '<li>Mantuvo su operación sin ajustes este turno.</li>'}</ul><p class="small">Materiales gastados este turno: ${materials(decisions.spent) || 'ninguno'}.</p>${decisions.blocked ? `<p class="neighbor-blocked"><b>Próxima expansión frenada:</b> ${esc(decisions.blocked)}</p>` : ''}` : '<p>Avanza un turno para consultar sus decisiones y el motivo de espera de expansión.</p>'}
+  </section>`;
+}
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<header><p class="eyebrow">Tu ciudad y sus oportunidades</p><h1>Aldea de papel</h1><p>Valle Verde es tu ciudad. Sostén a sus habitantes, diseña su crecimiento y consulta a sus socios externos.</p></header>
 <main><section class="toolbar" aria-label="Reloj y escenario"><label>Escenario <select id="scenario">${Object.entries(scenarios).map(([id, s]) => `<option value="${id}">${s.name}</option>`).join('')}</select></label><button id="play">Jugar</button><button id="one">+1 turno</button><button id="five">+5 turnos</button><label>Velocidad <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button id="reset">Reiniciar</button><strong id="clock"></strong></section>
@@ -153,7 +165,11 @@ function render() {
   for (const t of game.state.towns) {
     const button = el('towns').querySelector<HTMLButtonElement>(`[data-town="${t.id}"]`)!;
     button.setAttribute('aria-pressed', String(selected === t.id));
-    button.innerHTML = `<span>${esc(t.name)}</span><small>${t.id === 'valley' ? 'Tu ciudad' : 'Socio externo · gestión autónoma'}</small><strong>${t.village.population} habitantes</strong><small>Pan consumido: ${pct(game.report?.towns[t.id]?.local.coverage.bread)}</small>`;
+    const actions = game.report?.towns[t.id]?.autonomy?.actions;
+    const expanded = actions?.some(a => ['housing', 'food-capacity', 'storage'].includes(a.kind));
+    const adjusted = actions?.filter(a => a.kind !== 'steady').length ?? 0;
+    const activity = expanded ? 'Se amplió este turno' : adjusted ? `${adjusted} ${adjusted === 1 ? 'ajuste propio' : 'ajustes propios'} este turno` : actions ? 'Sin ajustes este turno' : 'Decisiones aún sin medir';
+    button.innerHTML = `<span>${esc(t.name)}</span><small>${t.id === 'valley' ? 'Tu ciudad' : 'Socio externo · autosuficiente'}</small><strong>${t.village.population} habitantes</strong><small>Pan consumido: ${pct(game.report?.towns[t.id]?.local.coverage.bread)}</small>${t.autonomous ? `<small class="partner-activity">${activity}</small>` : ''}`;
   }
   const t = game.state.towns.find(t => t.id === selected)!, v = t.village, r = game.report?.towns[t.id], d = r?.local.demography;
   const reserved = game.state.cargo.filter(c => c.to === t.id).reduce((sum, c) => sum + goods.reduce((a, g) => a + c.stock[g], 0), 0);
@@ -164,6 +180,7 @@ function render() {
   const focusedTable = inspectorTown === selected ? previousTables.findIndex(table => table === document.activeElement) : -1;
   el('inspector').innerHTML = `<h2>${esc(t.name)} <small>${t.id === 'valley' ? 'Tu ciudad' : 'Socio externo · gestión autónoma · solo consulta'}</small></h2><div class="stats"><p>Habitantes / viviendas<strong>${v.population} / ${v.housing}</strong></p><p>Tesorería<strong>${fmt(t.cash)} monedas</strong></p><p>Almacén / capacidad<strong>${fmt(goods.reduce((a, g) => a + v.stock[g], 0))} / ${fmt(v.capacity)}</strong></p><p>Espacio reservado a llegadas<strong>${fmt(reserved)}</strong></p></div>
   <p>Pan del último turno: <b>${pct(r?.local.coverage.bread)}</b> · Cobertura acumulada de ${d?.samples ?? 0}/${v.demography.window} turnos: <b>${pct(d?.coverage.bread)}</b></p><p>${d ? esc(reasons[d.reason] ?? d.reason) : 'Avanza un turno para medir el consumo real.'} Plazas de vivienda libres: ${Math.max(0, v.housing - v.population)}.</p>
+  ${neighborDecisions(t, r)}
   <div class="table-wrap"><table><caption>Cobertura de necesidades</caption><thead><tr><th>Necesidad</th><th>Último turno</th><th>Ventana de consumo</th></tr></thead><tbody>${(['bread', 'salt', 'tools'] as const).map(g => `<tr><th>${names[g]}</th><td>${pct(r?.local.coverage[g])}</td><td>${pct(d?.coverage[g])}</td></tr>`).join('')}</tbody></table></div>
   <div class="table-wrap"><table><caption>Bienes · flujos del último turno</caption><thead><tr><th>Bien</th><th>Stock</th><th>Cotización</th><th>Producción</th><th>Insumos</th><th>Consumo</th></tr></thead><tbody>${goods.map(g => `<tr><th>${names[g]}</th><td>${fmt(v.stock[g])}</td><td>${game.report ? fmt(game.report.quotes[t.id]![g]) : '—'}</td><td>${r ? fmt(r.local.produced[g]) : '—'}</td><td>${r ? fmt(r.local.inputs[g]) : '—'}</td><td>${r ? fmt(r.local.consumed[g]) : '—'}</td></tr>`).join('')}</tbody></table></div>
   <p class="small">Cotizaciones al inicio del último turno, en monedas por unidad. Compras: ${r ? fmt(r.cash.purchases) : '—'} · Ventas: ${r ? fmt(r.cash.sales) : '—'}.</p>
