@@ -812,3 +812,234 @@ test('ganar sin comercio, acciones ni bonificaciones conserva la relación inici
     assert.deepEqual(getRelationBonuses(game.state, partner.id).descriptions, []);
   }
 });
+
+// Persistence compares JSON text, including ordering and all simulation/view counters.
+function continuedJSON(game: Game): string {
+  const { log: _log, ...snapshot } = JSON.parse(game.serialize());
+  return JSON.stringify(snapshot);
+}
+
+test('hitos locales muestran progreso puro y registran suministro y solvencia en su turno exacto', () => {
+  const game = new Game('balance');
+  const initial = game.serialize();
+  assert.equal(game.milestoneProgress().length, 5);
+  assert.equal(game.milestoneProgress().find(m => m.id === 'supply')!.progress, 0);
+  assert.equal(game.serialize(), initial, 'consultar progreso no muta la partida');
+  game.step(9);
+  assert.equal(game.milestones.supply, null);
+  assert.equal(game.milestoneProgress().find(m => m.id === 'supply')!.progress, 0.9);
+  game.step();
+  assert.equal(game.milestones.supply, 10);
+  game.step(4);
+  assert.equal(game.milestones.solvency, null);
+  game.step();
+  assert.ok(game.state.towns[0]!.cash >= 100);
+  assert.equal(game.milestones.solvency, 15);
+  game.apply({ ...game.controls(), farmJobs: 0, bakeryJobs: 0 });
+  game.step(25);
+  assert.ok(game.streak < 10);
+  assert.equal(game.milestones.supply, 10, 'el logro no se pierde cuando empeora el suministro');
+  assert.equal(game.milestones.solvency, 15);
+  assert.equal(game.log.filter(s => s.includes('Hito de Valle Verde: Suministro')).length <= 1, true);
+  const loaded = new Game();
+  loaded.loadSnapshot(game.serialize());
+  assert.deepEqual(loaded.milestones, game.milestones);
+  loaded.reset();
+  assert.ok(Object.values(loaded.milestones).every(tick => tick === null));
+});
+
+test('barrio y ciudad consolidada exigen vivienda, habitantes y cinco consumos completos locales', () => {
+  const game = new Game('balance');
+  game.place(0, 'woodcutter'); game.place(1, 'residential');
+  game.step(6); game.toggleProduction('woodcutter@0');
+  assert.equal(game.state.towns[0]!.village.housing, 16);
+  assert.equal(game.milestones.neighborhood, null);
+  game.step(18);
+  assert.equal(game.state.tick, 24);
+  assert.equal(game.state.towns[0]!.village.population, 13);
+  game.step();
+  assert.equal(game.milestones.neighborhood, 25);
+  assert.equal(game.milestones.city, null);
+  game.step(19);
+  assert.equal(game.milestones.city, null);
+  game.step();
+  assert.equal(game.state.towns[0]!.village.population, 16);
+  assert.equal(game.milestones.city, 45);
+  const before = game.serialize();
+  const partner = game.state.towns[1]!, other = structuredClone(partner);
+  partner.village.population = 0; partner.village.stock.bread = 0;
+  assert.equal(game.milestoneProgress().find(m => m.id === 'city')!.progress, 1);
+  Object.assign(partner, other);
+  assert.equal(game.serialize(), before, 'las metas no necesitan población ni cobertura vecinas');
+});
+
+test('cadena ampliada cuenta solo talleres nuevos y descuenta espacio reservado a cargas', () => {
+  const game = new Game('balance');
+  assert.equal(game.milestoneProgress().find(m => m.id === 'production')!.progress, 0);
+  game.place(0, 'woodcutter'); game.step(4);
+  assert.equal(game.milestoneProgress().find(m => m.id === 'production')!.progress, 0.5);
+  game.place(1, 'farm');
+  assert.equal(game.milestones.production, null, 'los hitos se registran al cerrar el turno');
+  const v = game.state.towns[0]!.village;
+  const wood = v.stock.wood;
+  const inbound = game.state.cargo.filter(c => c.to === 'valley').reduce((n, c) => n + goods.reduce((a, g) => a + c.stock[g], 0), 0);
+  const stock = goods.reduce((n, g) => n + v.stock[g], 0);
+  v.stock.wood += v.capacity - stock - inbound - 29;
+  assert.ok(game.milestoneProgress().find(m => m.id === 'production')!.progress < 1);
+  v.stock.wood = wood;
+  game.step();
+  assert.equal(game.milestones.production, 5);
+  game.toggleProduction('woodcutter@0');
+  game.step();
+  assert.equal(game.milestones.production, 5, 'un taller pausado sigue construido');
+});
+
+test('ciudad consolidada no se desbloquea con una necesidad incompleta dentro de los últimos cinco turnos', () => {
+  const game = new Game('balance');
+  game.place(0, 'woodcutter'); game.place(1, 'residential'); game.step(6);
+  game.toggleProduction('woodcutter@0'); game.step(39);
+  assert.equal(game.milestones.city, 45);
+  game.milestones.city = null;
+  game.state.towns[0]!.village.demography.history[0]!.consumed.tools = 0;
+  const progress = game.milestoneProgress().find(m => m.id === 'city')!;
+  assert.equal(progress.progress, 0.8);
+  assert.match(progress.detail, /4\/5/);
+});
+
+test('snapshot v1 es determinista, restaura políticas/velocidad y pausa siempre el reloj', () => {
+  const game = new Game('blockade');
+  game.applyWorkPolicies(game.workPolicies().map(b => ({ ...b, priority: b.id === 'farm' ? 8 : 7 })));
+  const policies = game.tradePolicies(); policies.breadReserveTicks = 3;
+  game.applyTradePolicies(policies); game.speed = 4; game.step(8); game.playing = true;
+  const raw = game.serialize();
+  assert.equal(game.serialize(), raw);
+  assert.equal(JSON.parse(raw).version, 1);
+  const loaded = new Game(); loaded.playing = true; loaded.loadSnapshot(raw);
+  assert.equal(loaded.playing, false);
+  assert.equal(loaded.speed, 4);
+  assert.equal(loaded.scenario, 'blockade');
+  assert.deepEqual(loaded.workPolicies(), game.workPolicies());
+  assert.deepEqual(loaded.tradePolicies(), game.tradePolicies());
+  assert.match(loaded.log[0]!, /Turno 8: Partida cargada.*pausado/);
+  assert.equal(continuedJSON(loaded), continuedJSON(game));
+});
+
+test('guardar antes de vivienda autónoma conserva exactamente treinta turnos, talleres pausados, decisiones y relaciones', () => {
+  for (const scenario of ['balance', 'scarcity', 'hunger', 'blockade'] as const) {
+    const game = new Game(scenario);
+    // These are applied UI drafts, not free changes to population or economic state.
+    game.apply({ ...game.controls(), farmJobs: 4, bakeryJobs: 4, farmPriority: 5, bakeryPriority: 4, reserve: 2 });
+    const policy = game.tradePolicies();
+    policy.goods.bread = { ...policy.goods.bread, target: 36, minSell: 0, allowExport: true };
+    policy.goods.salt.maxBuy = 50; policy.goods.tools.maxBuy = 100;
+    game.applyTradePolicies(policy);
+    game.friendlyAction('port', 'gift');
+    game.place(0, 'woodcutter'); game.place(1, 'residential');
+    game.step(5);
+    game.place(2, 'woodcutter');
+    game.applyWorkPolicies(game.workPolicies().map(b => b.id === 'woodcutter@2' ? { ...b, jobs: 1 } : b));
+    game.toggleProduction('woodcutter@2');
+    const work = game.workPolicies().map(b => b.id === 'woodcutter@0' ? { ...b, priority: 2 } : b);
+    game.applyWorkPolicies(work);
+    game.friendlyAction('peak', 'agreement');
+    game.speed = 2;
+    assert.equal(game.state.towns[0]!.village.housing, 12);
+    assert.match(game.housingStatus(), /próximo turno/);
+    assert.ok(game.report!.towns.port!.autonomy!.actions.length > 0);
+    assert.equal(game.state.towns.find(t => t.id === 'peak')!.relation!.agreementUntilTick, 20);
+    const raw = game.serialize(), loaded = new Game();
+    loaded.loadSnapshot(raw);
+    assert.deepEqual(JSON.parse(loaded.serialize()).pausedJobs, [['woodcutter@2', 1]]);
+    assert.deepEqual(loaded.lastFriendlyAction, game.lastFriendlyAction);
+    // A missing report would prevent this next-turn automatic construction.
+    game.step(); loaded.step();
+    assert.equal(loaded.plots[1], 'house');
+    assert.equal(loaded.state.towns[0]!.village.housing, 16);
+    game.step(29); loaded.step(29);
+    assert.equal(continuedJSON(loaded), continuedJSON(game), scenario);
+    game.toggleProduction('woodcutter@2'); loaded.toggleProduction('woodcutter@2');
+    assert.equal(loaded.workPolicies().find(b => b.id === 'woodcutter@2')!.jobs, 1);
+    assert.equal(continuedJSON(loaded), continuedJSON(game), 'reanudar conserva los puestos anteriores');
+  }
+});
+
+test('snapshot conserva acciones de turno cero, cargas en tránsito, demoliciones y derrota terminal', () => {
+  const game = new Game('balance');
+  game.friendlyAction('port', 'gift');
+  game.place(0, 'woodcutter'); game.step(6); game.place(0, 'demolish');
+  game.place(1, 'residential');
+  const loaded = new Game(); loaded.loadSnapshot(game.serialize());
+  game.step(30); loaded.step(30);
+  assert.equal(continuedJSON(loaded), continuedJSON(game));
+  const start = new Game('balance'); start.friendlyAction('port', 'gift');
+  loaded.loadSnapshot(start.serialize());
+  assert.equal(continuedJSON(loaded), continuedJSON(start));
+  assert.equal(loaded.report, undefined);
+  start.apply({ ...start.controls(), farmJobs: 0, bakeryJobs: 0 }); start.step(200);
+  assert.equal(start.failed, true);
+  loaded.loadSnapshot(start.serialize());
+  assert.equal(continuedJSON(loaded), continuedJSON(start));
+  loaded.step(30);
+  assert.equal(continuedJSON(loaded), continuedJSON(start));
+});
+
+test('snapshot admite ampliar almacén y demoler el almacén inicial sin perder capacidad ni correspondencia del plano', () => {
+  const game = new Game('balance'), loaded = new Game();
+  game.place(0, 'woodcutter'); game.step(8); game.toggleProduction('woodcutter@0');
+  game.place(2, 'warehouse');
+  assert.equal(game.state.towns[0]!.village.capacity, 300);
+  loaded.loadSnapshot(game.serialize());
+  assert.equal(continuedJSON(loaded), continuedJSON(game));
+  game.place(13, 'demolish'); loaded.place(13, 'demolish');
+  assert.equal(game.state.towns[0]!.village.capacity, 200);
+  loaded.loadSnapshot(game.serialize());
+  game.step(30); loaded.step(30);
+  assert.equal(continuedJSON(loaded), continuedJSON(game));
+});
+
+test('rechaza JSON, versión y datos corruptos con errores en español sin mutar absolutamente ningún campo', () => {
+  const game = new Game('balance');
+  game.place(0, 'woodcutter'); game.place(1, 'residential'); game.step(5);
+  game.toggleProduction('woodcutter@0'); game.friendlyAction('port', 'agreement');
+  game.playing = true; game.speed = 4;
+  const before = game.serialize(), state = game.state, report = game.report, plots = game.plots;
+  const corruptions: ((s: any) => void)[] = [
+    s => { s.version = 2; }, s => { delete s.version; }, s => { s.scenario = '__proto__'; },
+    s => { s.plots[0] = 'castle'; }, s => { s.plots.pop(); }, s => { s.plots[0] = 'empty'; },
+    s => { s.plots[11] = 'empty'; }, s => { s.plots[2] = 'house'; }, s => { s.plots[2] = 'warehouse'; },
+    s => { s.state.towns[0].cash = -1; }, s => { s.state.towns[0].cash = '100'; },
+    s => { s.state.towns[0].village.stock.bread = -0.1; }, s => { s.state.towns[0].village.stock.tools = null; },
+    s => { s.state.towns[0].village.tick = 2; }, s => { s.state.towns[0].village.buildings[0].id = 4; },
+    s => { s.state.towns[0].village.buildings[2].jobs = 3; }, s => { s.state.towns[0].village.buildings[0].priority = 11; },
+    s => { s.state.towns[1].relation.score = 101; }, s => { delete s.state.towns[1].relation; },
+    s => { s.state.towns[1].autonomy.jobLimits.farm = -1; }, s => { delete s.state.towns[1].autonomy; },
+    s => { s.state.towns[0].id = 'elsewhere'; }, s => { s.pausedJobs = [['unknown@0', 2]]; },
+    s => { s.pausedJobs = [['woodcutter@0', 0]]; }, s => { s.pausedJobs = [['woodcutter@0', 3]]; },
+    s => { s.pausedJobs.push(s.pausedJobs[0]); }, s => { s.pausedJobs = {}; },
+    s => { s.speed = 3; }, s => { s.streak = -1; }, s => { s.streak = 99; },
+    s => { s.won = 1; }, s => { s.won = true; }, s => { s.failed = true; },
+    s => { s.history[0].tick = 100; }, s => { s.history[0].valleyCash = -1; },
+    s => { s.history[0].valleyBreadCoverage = 2; }, s => { s.history[0].supplied = false; }, s => { s.history = []; },
+    s => { s.log = [7]; }, s => { s.log = Array(25).fill('demasiado'); },
+    s => { s.milestones.supply = 1; }, s => { s.milestones.city = 100; }, s => { delete s.milestones.city; },
+    s => { s.report = null; }, s => { s.report.tick = 2; }, s => { s.report.towns.valley.local.demography.coverage.bread = 0; },
+    s => { s.report.towns.valley.local.demography.samples = 4; }, s => { delete s.report.quotes.valley; },
+    s => { s.report.towns.port.autonomy.actions[0].message = 12; }, s => { s.report.towns.port.relation.before.score = -1; },
+    s => { s.report.towns.valley.local.production[0].stopped = 'misterio'; },
+    s => { s.lastFriendlyAction.tick = 100; }, s => { s.lastFriendlyAction.cost.cash = -1; },
+    s => { s.lastFriendlyAction.partnerId = 'valley'; }, s => { s.extra = true; },
+  ];
+  const invalidJSON = ['{', 'null', '[]', '1', '"texto"', ...corruptions.map(change => {
+    const s = JSON.parse(before); change(s); return JSON.stringify(s);
+  })];
+  for (const raw of invalidJSON) {
+    assert.throws(() => game.loadSnapshot(raw), /(?:Guardado inválido|JSON de partida malformado|Versión de guardado no compatible)/);
+    assert.equal(game.serialize(), before);
+    assert.equal(game.playing, true, 'un error tampoco pausa el reloj');
+    assert.equal(game.state, state); assert.equal(game.report, report); assert.equal(game.plots, plots);
+  }
+  game.loadSnapshot(before);
+  assert.equal(game.playing, false);
+  const { log: _log, ...expected } = JSON.parse(before);
+  assert.equal(continuedJSON(game), JSON.stringify(expected));
+});

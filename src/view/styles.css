@@ -95,3 +95,19 @@ main, main > *, .table-wrap { min-width: 0; }
 #friendly-status:empty { margin: 0; }
 .gift-cargo { border-left: 3px solid #9c7435; padding-left: 12px; background: #fbefd5; }
 #towns .partner-affinity { display: block; font-weight: 650; margin-top: 5px; }
+
+.save-game, .milestones { margin-bottom: 24px; min-width: 0; }
+.save-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.save-game button { max-width: 100%; white-space: normal; }
+.save-game input[type=file], .save-game textarea { display: block; width: 100%; max-width: 100%; min-width: 0; margin: 10px 0; }
+.save-game textarea { font: inherit; color: inherit; background: #fffdf6; border: 1px solid #65766b; border-radius: 4px; padding: 10px; resize: vertical; }
+.save-game details { margin-top: 16px; }
+.save-game summary { cursor: pointer; margin-bottom: 12px; }
+#save-error { color: #923d22; font-weight: 650; }
+#save-error:empty, #save-status:empty { margin: 0; }
+#milestones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.milestone { min-width: 0; overflow-wrap: anywhere; padding: 14px; border: 1px dashed #adb7a6; border-radius: 4px; }
+.milestone h3 { margin-top: 0; }
+.milestone p { margin-bottom: 8px; }
+.milestone.achieved { border-style: solid; background: #e7eddf; }
+.milestone strong { font-size: .85rem; }
