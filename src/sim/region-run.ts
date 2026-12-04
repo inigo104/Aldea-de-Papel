@@ -1,4 +1,4 @@
-import { advanceRegion } from './region.js';
+import { advanceRegion, getRelationBonuses, RELATION_LABELS } from './region.js';
 import { createRegion } from './region-scenario.js';
 import { normalize } from './population.js';
 import { emptyStock, goods } from './engine.js';
@@ -59,3 +59,12 @@ console.table(state.towns.map(t => ({ pueblo: t.name, panProducido: totals[t.id]
   ampliaciones: t.autonomy?.expansions ?? 0, maderaInvertida: totals[t.id]!.spent.wood,
   herramientasInvertidas: totals[t.id]!.spent.tools })));
 console.log(`Cargas en tránsito: ${state.cargo.length}. Llegadas previstas: ${[...new Set(state.cargo.map(c => c.eta))].join(', ') || 'ninguna'}.`);
+
+console.log('Relación y oportunidades opcionales con Valle Verde (caudal extra máximo +4; descuento máximo 10 %):');
+console.table(state.towns.filter(t => t.id !== 'valley').map(t => {
+  const bonuses = getRelationBonuses(state, t.id);
+  return { socio: t.name, relación: t.relation ? RELATION_LABELS[t.relation.tier] : 'Neutral',
+    afinidad: t.relation?.score ?? 50, descuento: `${bonuses.discount * 100} %`,
+    caudalExtra: bonuses.routeCapacityExtra, poblaciónAdicional: bonuses.growthPopulation,
+    esperaHasta: t.relation?.cooldownUntilTick ?? 0, acuerdoHasta: t.relation?.agreementUntilTick ?? 0 };
+}));
