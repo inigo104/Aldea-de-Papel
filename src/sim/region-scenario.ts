@@ -1,6 +1,6 @@
 import { emptyStock, type Building } from './engine.js';
 import { createVillage } from './scenario.js';
-import { createNeighborAutonomy, type Region, type Town } from './region.js';
+import { createPartnerRelation, createNeighborAutonomy, type Region, type Town } from './region.js';
 
 /** Neighbors can bake their full diet. Optional imports sustain the circular trade. */
 export function createRegion(): Region {
@@ -35,6 +35,8 @@ export function createRegion(): Region {
       { id: 'pass', a: 'port', b: 'peak', capacity: 10, delay: 1 }],
     cargo: [],
   };
-  for (const t of region.towns) if (t.autonomous) t.autonomy = createNeighborAutonomy(t.village);
+  for (const t of region.towns) if (t.autonomous) {
+    t.autonomy = createNeighborAutonomy(t.village); t.relation = createPartnerRelation();
+  }
   return region;
 }

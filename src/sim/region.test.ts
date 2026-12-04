@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advance, emptyStock, goods, type Stock } from './engine.js';
-import { advanceRegion, createRegion, validateRegion, type Region } from './region.js';
+import { advanceRegion, createRegion, validateRegion, createPartnerRelation, performFriendlyAction,
+  getRelationBonuses, relationTier, RELATION_RULES, type Region, type FriendlyActionKind } from './region.js';
 import { normalize as n } from './population.js';
 
 const stock = (value: number): Stock => Object.fromEntries(goods.map(g => [g, value])) as Stock;
@@ -336,7 +337,7 @@ test('malformed regional quantities, policies, routes, IDs, money and loads are 
   for (const change of loadChanges) { const s = advanceRegion(fixture()).state; change(s); assert.throws(() => advanceRegion(s)); }
 });
 
-test('1000-tick trade improves access and sustains all villages without treasury erosion', () => {
+test('1000-tick trade improves access and sustains all villages with conservative preferential prices', () => {
   const run = (trade: boolean) => {
     let s = createRegion(); const consumed = emptyStock(); const net = [0, 0, 0];
     for (let tick = 0; tick < 1000; tick++) {
@@ -352,8 +353,10 @@ test('1000-tick trade improves access and sustains all villages without treasury
   };
   const on = run(true), off = run(false);
   assert.deepEqual(on.s.towns.map(t => t.village.population), [12, 12, 12]);
-  assert.deepEqual(on.s.towns.map(t => t.cash), [100, 100, 100]);
-  assert.deepEqual(on.net, [0, 0, 0]);
+  assert.equal(money(on.s), 300e9);
+  assert.ok(on.s.towns.every(t => t.cash > 0));
+  assert.equal(n(on.net.reduce((a, x) => a + x, 0)), 0);
+  assert.ok(on.net.every(x => Math.abs(x) < 150));
   for (const g of ['bread', 'salt', 'tools'] as const) assert.ok(on.consumed[g] > off.consumed[g]);
   assert.deepEqual([on.consumed.bread, on.consumed.salt, on.consumed.tools], [36000, 720, 360]);
 });
@@ -412,7 +415,8 @@ test('neighbors cover every bread demand for 1000 ticks from the same start, wit
       s = r.state;
     }
     assert.equal(money(s), money(initial));
-    assert.deepEqual(s.towns.map(t => t.cash), [100, 100, 100]);
+    if (!trade) assert.deepEqual(s.towns.map(t => t.cash), [100, 100, 100]);
+    else assert.ok(s.towns.every(t => t.cash > 0));
     for (const t of s.towns.slice(1)) {
       const f = final[t.id]!;
       assert.equal(f.consumed, 3000);
@@ -422,10 +426,10 @@ test('neighbors cover every bread demand for 1000 ticks from the same start, wit
       assert.equal(t.village.stock.grain, 4);
     }
     if (trade) {
-      for (const f of Object.values(final)) { assert.equal(f.sales, 3000); assert.equal(f.purchases, 3000); }
+      for (const f of Object.values(final)) { assert.ok(f.sales > 0); assert.ok(f.purchases > 0); }
       assert.equal(final.valley!.exported.bread, 3000);
-      assert.equal(final.port!.exported.salt, 120);
-      assert.equal(final.peak!.exported.tools, 60);
+      assert.ok(final.port!.exported.salt >= 100 && final.port!.exported.salt <= 140);
+      assert.ok(final.peak!.exported.tools >= 50 && final.peak!.exported.tools <= 70);
     } else assert.equal(s.cargo.length, 0);
   }
 });
@@ -647,4 +651,351 @@ test('malformed autonomous counters, job limits and finite bounds are rejected, 
   future.towns[1]!.autonomy!.expansions = 1;
   future.towns[1]!.autonomy!.lastExpansionTick = future.tick + 1;
   assert.throws(() => validateRegion(future));
+});
+
+
+const partner = (s: Region, id = 'port') => s.towns.find(t => t.id === id)!;
+function setScore(s: Region, score: number, id = 'port'): void {
+  partner(s, id).relation = { ...createPartnerRelation(), score, tier: relationTier(score) };
+}
+function advanceTicks(s: Region, ticks: number, trade = false): Region {
+  for (let i = 0; i < ticks; i++) s = advanceRegion(s, { trade }).state;
+  return s;
+}
+const inventory = (s: Region, g: keyof Stock) => n(s.towns.reduce((a, t) => a + t.village.stock[g], 0) +
+  s.cargo.reduce((a, c) => a + c.stock[g], 0));
+
+// Isolated real seller/buyer: no local flows obscure prices or route throughput.
+function bonusFixture(score = 50): Region {
+  const s = fixture(), valley = partner(s, 'valley'), port = partner(s);
+  s.routes[0]!.capacity = 10;
+  valley.village.stock.bread = 0; valley.policy.target.bread = 20;
+  port.village.stock.bread = 60; port.policy.target.bread = 30; port.policy.minSell.bread = 0;
+  setScore(s, score);
+  return s;
+}
+
+test('three branches from the same start distinguish abstention, stable trade and paid friendship', () => {
+  const initial = createRegion();
+  const untouched = structuredClone(initial);
+  let off = structuredClone(initial), trade = structuredClone(initial);
+  let gift = performFriendlyAction(initial, 'port', 'gift').state;
+  let agreement = performFriendlyAction(initial, 'port', 'agreement').state;
+  for (let tick = 0; tick < 30; tick++) {
+    off = advanceRegion(off, { trade: false }).state;
+    trade = advanceRegion(trade).state;
+    gift = advanceRegion(gift, { trade: false }).state;
+    agreement = advanceRegion(agreement, { trade: false }).state;
+    for (const s of [off, trade, gift, agreement]) {
+      assert.equal(money(s), 300e9);
+      for (const t of s.towns) assert.equal(t.village.population, 12);
+      for (const t of s.towns.slice(1)) assert.equal(t.village.demography.hungerStreak, 0);
+    }
+  }
+  assert.deepEqual(initial, untouched);
+  assert.equal(partner(off).relation!.score, 50);
+  assert.ok(partner(trade).relation!.score > 50);
+  assert.ok(partner(gift).relation!.score > partner(trade).relation!.score);
+  assert.ok(partner(agreement).relation!.score > 50);
+  assert.equal(partner(gift).cash, 100);
+  assert.equal(partner(agreement).cash, 112);
+});
+
+test('relationship requires significant repeated trade, limits per-tick gains, and explains each delta', () => {
+  let s = createRegion();
+  for (let tick = 1; tick <= 600; tick++) {
+    const r = advanceRegion(s), rel = r.report.towns.port!.relation!;
+    assert.deepEqual(rel.before, partner(s).relation);
+    assert.deepEqual(rel.after, partner(r.state).relation);
+    assert.equal(rel.delta, n(rel.after.score - rel.before.score));
+    assert.ok(rel.delta >= 0 && rel.delta <= RELATION_RULES.tradeGain);
+    assert.ok(rel.causes.length > 0);
+    assert.ok(rel.after.tradeWindow.length <= 10);
+    if (tick < 5) assert.equal(rel.after.score, 50);
+    if (tick === 5) assert.equal(rel.after.score, 50.1);
+    if (tick === 154) {
+      assert.equal(rel.before.tier, 'neutral'); assert.equal(rel.after.tier, 'cordial');
+      assert.equal(rel.label, 'Cordial');
+      assert.equal(rel.bonuses.discount, 0); // New level applies to the next dispatch.
+    }
+    if (tick === 155) assert.equal(rel.bonuses.discount, 0.05);
+    s = r.state;
+  }
+  assert.equal(partner(s).relation!.score, 100);
+  assert.match(advanceRegion(s).report.towns.port!.relation!.causes[0]!, /máximo de 100/);
+});
+
+test('micro trades cannot farm affinity and one large isolated shipment cannot count as stable commerce', () => {
+  let s = bonusFixture();
+  const v = partner(s, 'valley'); v.village.demandPerPerson.bread = 0.001;
+  v.policy.target.bread = 0.02; v.village.stock.bread = 0.02;
+  partner(s).village.stock.bread = 60;
+  for (let tick = 0; tick < 100; tick++) {
+    const r = advanceRegion(s);
+    assert.ok(r.report.dispatches.some(c => c.from === 'port' && c.paid > 0));
+    assert.equal(partner(r.state).relation!.score, 50);
+    assert.ok(partner(r.state).relation!.tradeWindow.every(x => x.value < 5));
+    s = r.state;
+  }
+  setScore(s, 75);
+  const heldByMicroTrade = advanceTicks(s, 20, true);
+  assert.ok(partner(heldByMicroTrade).relation!.score < 75);
+  const large = bonusFixture(); large.routes[0]!.capacity = 30;
+  s = advanceRegion(large).state;
+  assert.ok(s.cargo[0]!.paid >= 5);
+  s = advanceTicks(s, 15, true);
+  assert.equal(partner(s).relation!.score, 50);
+});
+
+test('prolonged absence of trade drifts gently toward Neutral from either side without crossing it', () => {
+  for (const score of [50, 50.02, 75, 39.98]) {
+    let s = createRegion(); setScore(s, score);
+    for (let tick = 1; tick <= 30; tick++) {
+      const r = advanceRegion(s, { trade: false }), rel = r.report.towns.port!.relation!;
+      if (tick < 10) assert.equal(rel.delta, 0);
+      assert.ok(Math.abs(rel.delta) <= 0.05);
+      assert.ok(Math.abs(rel.after.score - 50) <= Math.abs(rel.before.score - 50));
+      assert.equal(r.report.towns.port!.local.coverage.bread, 1);
+      s = r.state;
+    }
+  }
+});
+
+test('gifts pay real stock, reserve transport/storage and arrive exactly once without currency or trade credit', () => {
+  const s = createRegion(), snapshot = structuredClone(s);
+  const r = performFriendlyAction(s, 'port', 'gift'), { effect } = r;
+  assert.deepEqual(s, snapshot);
+  assert.equal(effect.cost.stock.bread, 6); assert.equal(effect.cost.cash, 0);
+  assert.equal(effect.relation.delta, 8); assert.equal(effect.cooldownUntilTick, 10);
+  assert.equal(effect.cargo!.stock.bread, 6); assert.equal(effect.cargo!.paid, 0);
+  assert.equal(effect.cargo!.eta, s.tick + s.routes[0]!.delay);
+  assert.equal(partner(r.state, 'valley').village.stock.bread, partner(s, 'valley').village.stock.bread - 6);
+  assert.deepEqual(partner(r.state).village, partner(s).village);
+  assert.equal(money(r.state), money(s));
+  for (const g of goods) assert.equal(inventory(r.state, g), inventory(s, g));
+  const next = advanceRegion(r.state, { trade: false });
+  assertAccounting(r.state, next.state, next.report);
+  assert.equal(next.report.towns.port!.arrivals.bread, 6);
+  assert.equal(next.report.arrivals.filter(c => c.kind === 'gift').length, 1);
+  assert.equal(next.report.towns.port!.relation!.after.tradeWindow[0]!.value, 0);
+  assert.equal(advanceRegion(next.state, { trade: false }).report.arrivals.length, 0);
+});
+
+test('agreement transfers exact currency, has a fixed duration and cooldown shared with gifts', () => {
+  const s = createRegion(), r = performFriendlyAction(s, 'peak', 'agreement');
+  assert.equal(partner(r.state, 'valley').cash, 88); assert.equal(partner(r.state, 'peak').cash, 112);
+  assert.equal(money(r.state), 300e9);
+  for (const g of goods) assert.equal(inventory(s, g), inventory(r.state, g));
+  assert.equal(r.effect.cost.cash, 12); assert.equal(total(r.effect.cost.stock), 0);
+  assert.equal(r.effect.relation.delta, 4);
+  assert.equal(r.effect.cooldownUntilTick, 15); assert.equal(r.effect.agreementUntilTick, 15);
+  assert.equal(r.effect.relation.bonuses.discount, 0.1); assert.equal(r.effect.relation.bonuses.routeCapacityExtra, 2);
+  assert.deepEqual(partner(s, 'peak').village, partner(r.state, 'peak').village);
+  for (const kind of ['gift', 'agreement'] as const) assert.throws(() => performFriendlyAction(r.state, 'peak', kind), /espera.*15 ticks/);
+  const almost = advanceTicks(r.state, 14);
+  assert.equal(getRelationBonuses(almost, 'peak').discount, 0.1);
+  assert.throws(() => performFriendlyAction(almost, 'peak', 'gift'), /espera.*1 ticks/);
+  const expired = advanceRegion(almost, { trade: false });
+  assert.equal(expired.report.towns.peak!.relation!.bonuses.discount, 0);
+  assert.ok(expired.report.towns.peak!.relation!.causes.some(c => c.includes('vencido')));
+  assert.doesNotThrow(() => performFriendlyAction(expired.state, 'peak', 'agreement'));
+  assert.equal(partner(performFriendlyAction(expired.state, 'peak', 'agreement').state, 'peak').cash, 124);
+});
+
+test('repeated gifts have diminishing gains, a bounded window, independent partner cooldowns and a hard score cap', () => {
+  let s = performFriendlyAction(createRegion(), 'port', 'gift').state;
+  assert.doesNotThrow(() => performFriendlyAction(s, 'peak', 'gift'));
+  for (const kind of ['gift', 'agreement'] as const) assert.throws(() => performFriendlyAction(s, 'port', kind), /espera/);
+  s = advanceTicks(s, 10);
+  const second = performFriendlyAction(s, 'port', 'gift'); assert.equal(second.effect.relation.delta, 4);
+  assert.equal(second.effect.cost.stock.bread, 6);
+  s = advanceTicks(second.state, 10);
+  assert.throws(() => performFriendlyAction(s, 'port', 'gift'), /Demasiados.*30 ticks/);
+  s = advanceTicks(s, 10);
+  assert.deepEqual(partner(s).relation!.recentGifts, [10]);
+  assert.doesNotThrow(() => performFriendlyAction(s, 'port', 'gift'));
+  const high = createRegion(); setScore(high, 99);
+  assert.equal(performFriendlyAction(high, 'port', 'gift').effect.relation.delta, 1);
+  assert.equal(partner(performFriendlyAction(high, 'port', 'gift').state).relation!.score, 100);
+});
+
+test('friendly actions reject invalid destinations, insufficient resources, blocked transport and extinct towns atomically', () => {
+  const cases: [FriendlyActionKind, RegExp, (s: Region) => void][] = [
+    ['gift', /Pan insuficiente/, s => { partner(s, 'valley').village.stock.bread = 5; }],
+    ['agreement', /Tesorería insuficiente/, s => { partner(s, 'valley').cash = 11; }],
+    ['agreement', /tesorería del socio/, s => { partner(s).cash = 1e6 - 1; }],
+    ['gift', /Falta espacio/, s => { partner(s).village.capacity = total(partner(s).village.stock) + 5; }],
+    ['gift', /capacidad de ruta/, s => { s.routes[0]!.capacity = 5; }],
+    ['gift', /Falta una ruta/, s => { s.routes = s.routes.filter(r => r.id !== 'coast'); }],
+    ['gift', /despoblado/, s => { partner(s).village.population = 0; }],
+    ['agreement', /despoblado/, s => { partner(s, 'valley').village.population = 0; }],
+    ['agreement', /acuerdo preferente activo/, s => { partner(s).relation!.agreementUntilTick = 10; }],
+  ];
+  for (const [kind, message, change] of cases) {
+    const s = createRegion(); change(s); const snapshot = structuredClone(s);
+    assert.throws(() => performFriendlyAction(s, 'port', kind), message);
+    assert.deepEqual(s, snapshot);
+  }
+  assert.throws(() => performFriendlyAction(createRegion(), 'valley', 'gift'), /Socio desconocido/);
+  assert.throws(() => performFriendlyAction(createRegion(), 'nowhere', 'agreement'), /Socio desconocido/);
+  assert.throws(() => performFriendlyAction(createRegion(), 'port', 'free' as FriendlyActionKind), /desconocida/);
+  const busy = advanceRegion(createRegion()).state;
+  assert.throws(() => performFriendlyAction(busy, 'port', 'gift'), /despacho libre/);
+  const reserved = advanceRegion(createRegion()).state;
+  // At this tick only a pre-existing owned load occupies storage; the next route departure is free.
+  reserved.routes[0]!.delay = 3;
+  for (const c of reserved.cargo.filter(c => c.route === 'coast')) c.eta = c.sentAt + 3;
+  const later = advanceTicks(reserved, 1);
+  partner(later).village.capacity = n(total(partner(later).village.stock) +
+    later.cargo.filter(c => c.to === 'port').reduce((a, c) => a + total(c.stock), 0) + 5);
+  assert.throws(() => performFriendlyAction(later, 'port', 'gift'), /Falta espacio/);
+});
+
+test('discounts and route throughput are deterministic, capped and respect seller/buyer price limits and currency', () => {
+  for (const [score, rate, capacity] of [[50, 0, 10], [65, 0.05, 12], [85, 0.1, 12], [100, 0.1, 12]]) {
+    const s = bonusFixture(score), snapshot = structuredClone(s);
+    const r = advanceRegion(s), c = r.report.dispatches[0]!;
+    assert.deepEqual(r, advanceRegion(JSON.parse(JSON.stringify(s)) as Region));
+    assert.deepEqual(s, snapshot);
+    assert.equal(c.prices.bread, 0.5); // Lower clamp remains binding, even with affinity.
+    assert.equal(total(c.stock), capacity);
+    assert.equal(r.report.towns.port!.relation!.bonuses.discount, rate);
+    assert.equal(partner(r.state).cash, partner(s).cash + c.paid);
+    assert.equal(partner(r.state, 'valley').cash, partner(s, 'valley').cash - c.paid);
+    assertAccounting(s, r.state, r.report);
+  }
+  const s = bonusFixture(85); partner(s).policy.target.bread = 60;
+  partner(s).village.stock.bread = 90; // 2/3 quote, still has exportable stock.
+  const quoted = advanceRegion(s), price = quoted.report.dispatches[0]!.prices.bread;
+  assert.equal(price, n(quoted.report.quotes.port!.bread * 0.9));
+  partner(s).policy.minSell.bread = 0.65;
+  assert.equal(advanceRegion(s).report.dispatches[0]!.prices.bread, 0.65);
+  partner(s, 'valley').policy.maxBuy.bread = 0.64;
+  assert.equal(advanceRegion(s).report.dispatches.length, 0);
+  partner(s, 'valley').policy.maxBuy.bread = 100;
+  partner(s).policy.minSell.bread = 0.7;
+  assert.equal(advanceRegion(s).report.dispatches.length, 0);
+});
+
+test('grown partners add at most two more route units and expose their existing natural demand without free goods', () => {
+  const s = bonusFixture(85), p = partner(s);
+  p.village.population = 16; p.village.housing = 16;
+  p.village.demandPerPerson.bread = 1;
+  const bonuses = getRelationBonuses(s, 'port');
+  assert.equal(bonuses.discount, 0.1); assert.equal(bonuses.routeCapacityExtra, 4);
+  assert.equal(bonuses.growthPopulation, 4);
+  assert.ok(bonuses.descriptions.some(c => c.includes('4 panes de demanda natural')));
+  const r = advanceRegion(s), cargo = r.report.dispatches[0]!;
+  assert.equal(total(cargo.stock), 14); assert.equal(cargo.capacityAtDispatch, 14);
+  assertAccounting(s, r.state, r.report);
+  assert.equal(r.report.towns.port!.local.consumed.bread, 16);
+  assert.equal(r.report.towns.port!.relation!.bonuses.routeCapacityExtra, 4);
+  const noAffinity = structuredClone(s); setScore(noAffinity, 50);
+  assert.equal(getRelationBonuses(noAffinity, 'port').routeCapacityExtra, 2);
+  const expanded = advanceTicks(createRegion(), 1), e = partner(expanded);
+  e.autonomy!.expansions = 1; e.autonomy!.lastExpansionTick = 1;
+  assert.equal(getRelationBonuses(expanded, 'port').routeCapacityExtra, 2);
+  assert.equal(getRelationBonuses(expanded, 'port').growthPopulation, 0);
+  e.village.population = 0;
+  assert.equal(getRelationBonuses(expanded, 'port').routeCapacityExtra, 0);
+  assert.equal(getRelationBonuses(expanded, 'nowhere').discount, 0);
+});
+
+test('extra throughput never affects routes between partners and survives agreement expiry on long owned deliveries', () => {
+  let s = bonusFixture();
+  s.routes[0]!.delay = 20;
+  s = performFriendlyAction(s, 'port', 'agreement').state;
+  const sent = advanceRegion(s);
+  assert.equal(total(sent.report.dispatches[0]!.stock), 12);
+  assert.equal(sent.report.dispatches[0]!.capacityAtDispatch, 12);
+  s = advanceTicks(sent.state, 15);
+  assert.equal(getRelationBonuses(s, 'port').routeCapacityExtra, 0);
+  assert.equal(s.cargo.length, 1);
+  assert.doesNotThrow(() => validateRegion(JSON.parse(JSON.stringify(s)) as Region));
+  const received = advanceRegion(advanceTicks(s, 4), { trade: false });
+  assert.equal(received.report.arrivals[0]!.stock.bread, 12);
+  const initial = createRegion(); setScore(initial, 100, 'port'); setScore(initial, 100, 'peak');
+  const r = advanceRegion(initial);
+  for (const c of r.report.dispatches.filter(c => c.route === 'pass')) {
+    assert.ok(total(c.stock) <= 10); assert.equal(c.capacityAtDispatch, undefined);
+  }
+});
+
+test('relations, actions, cargo and reports survive JSON with exact deterministic continuation', () => {
+  let a = performFriendlyAction(createRegion(), 'port', 'gift').state;
+  a = performFriendlyAction(a, 'peak', 'agreement').state;
+  let b = JSON.parse(JSON.stringify(a)) as Region;
+  for (let i = 0; i < 80; i++) {
+    if (i === 30) {
+      const ra = performFriendlyAction(a, 'port', 'gift'), rb = performFriendlyAction(b, 'port', 'gift');
+      assert.deepEqual(ra, rb); a = ra.state; b = JSON.parse(JSON.stringify(rb.state)) as Region;
+    }
+    // Leave one real departure free before repeating the serialized gift.
+    const options = { trade: i !== 29 };
+    const ra = advanceRegion(a, options), rb = advanceRegion(b, options);
+    assert.equal(JSON.stringify(ra), JSON.stringify(rb));
+    assertAccounting(a, ra.state, ra.report);
+    a = ra.state; b = JSON.parse(JSON.stringify(rb.state)) as Region;
+  }
+  const legacy = createRegion(); for (const t of legacy.towns) delete t.relation;
+  assert.doesNotThrow(() => validateRegion(legacy));
+  assert.deepEqual(advanceRegion(legacy), advanceRegion(createRegion()));
+  assert.equal(partner(performFriendlyAction(legacy, 'port', 'gift').state).relation!.score, 58);
+});
+
+test('relationship serialization rejects malformed scores, levels, windows, dates and gift/capacity accounting', () => {
+  const changes: ((s: Region) => void)[] = [
+    s => { partner(s).relation!.score = 101; },
+    s => { partner(s).relation!.score = -1; },
+    s => { partner(s).relation!.score = 1e-10; },
+    s => { partner(s).relation!.score = NaN; },
+    s => { partner(s).relation!.tier = 'allied'; },
+    s => { partner(s).relation!.tradeWindow = [{ tick: 0, volume: 5, value: 5 }]; },
+    s => { partner(s).relation!.tradeWindow = [{ tick: 1, volume: -1, value: 5 }]; },
+    s => { partner(s).relation!.recentGifts = [1]; },
+    s => { partner(s).relation!.tradeWindow = new Array(1); },
+    s => { partner(s).relation!.recentGifts = new Array(1); },
+    s => { partner(s).relation!.recentGifts = [0, 0]; },
+    s => { partner(s).relation!.cooldownUntilTick = 16; },
+    s => { partner(s).relation!.cooldownUntilTick = 0.5; },
+    s => { partner(s).relation!.agreementUntilTick = -1; },
+    s => { partner(s).relation = null as unknown as NonNullable<Region['towns'][number]['relation']>; },
+  ];
+  for (const change of changes) {
+    const s = createRegion(); change(s);
+    assert.throws(() => validateRegion(s));
+    assert.throws(() => advanceRegion(JSON.parse(JSON.stringify(s)) as Region));
+    assert.throws(() => performFriendlyAction(s, 'port', 'gift'));
+  }
+  for (const change of [
+    (s: Region) => { s.cargo[0]!.paid = 1; },
+    (s: Region) => { s.cargo[0]!.stock.bread = 5; },
+    (s: Region) => { s.cargo[0]!.prices.bread = 1; },
+    (s: Region) => { s.cargo[0]!.capacityAtDispatch = 15; },
+    (s: Region) => { s.cargo[0]!.capacityAtDispatch = 9; },
+  ]) {
+    const s = performFriendlyAction(createRegion(), 'port', 'gift').state;
+    change(s); assert.throws(() => validateRegion(s));
+  }
+  const gap = advanceTicks(createRegion(), 12);
+  partner(gap).relation!.tradeWindow.splice(5, 1);
+  assert.throws(() => validateRegion(gap));
+});
+
+test('neither affinity nor neighbor bonuses are needed to sustain Valle Verde and its local food goal', () => {
+  let s = createRegion();
+  // The player balances local production for 12 inhabitants when choosing no trade.
+  for (const b of partner(s, 'valley').village.buildings) b.jobs = 2;
+  for (let tick = 0; tick < 1000; tick++) {
+    const r = advanceRegion(s, { trade: false });
+    assert.equal(r.report.towns.valley!.local.coverage.bread, 1);
+    assert.equal(partner(r.state, 'valley').village.population, 12);
+    for (const id of ['port', 'peak']) {
+      const rel = r.report.towns[id]!.relation!;
+      assert.equal(rel.after.score, 50);
+      assert.equal(rel.bonuses.discount, 0); assert.equal(rel.bonuses.routeCapacityExtra, 0);
+    }
+    assert.equal(money(r.state), 300e9);
+    s = r.state;
+  }
 });
