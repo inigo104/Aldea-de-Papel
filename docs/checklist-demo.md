@@ -6,11 +6,24 @@ agregada y ticks discretos. Los números iniciales son parámetros experimentale
 
 ## Objetivo de la demo
 
-El jugador administra Valle Verde en una región de tres pueblos. Debe detectar
-una escasez, cambiar prioridades o reservas y construir para recuperar alimento
-y sostener población. Una partida se puede pausar y reiniciar, y la interfaz
-explica las consecuencias sin consultar código. Una simulación por consola
-es un avance técnico, pero todavía no cumple este objetivo.
+El jugador administra **su ciudad, Valle Verde**. Sus necesidades, población,
+expansión e hitos urbanos/económicos definen el progreso y las condiciones de
+derrota. Debe detectar una escasez, cambiar políticas locales y construir para
+sostener y desarrollar su asentamiento. Pausa, reinicio y explicaciones permiten
+comprobar las consecuencias sin consultar código.
+
+Puerto Blanco y Pico Gris serán socios externos autosuficientes en alimentación,
+con decisiones propias de trabajo, reservas y expansión. Que prosperen aportará
+bonificaciones comerciales para Valle Verde, nunca una obligación de abastecerlos.
+El jugador no construye allí ni edita sus puestos o políticas; solo influye de
+forma menor e indirecta mediante comercio estable y acciones amistosas acotadas,
+con costes reales y efectos claros.
+
+Este es el rumbo confirmado, todavía pendiente de implementar en las entregas
+7–10 del [diseño y plan](diseno-y-plan.md). El prototipo verificado en las entregas
+1–6 aún usa un objetivo regional y fracaso si cualquier pueblo se vacía; sus
+verificaciones históricas se conservan a continuación sin atribuirles el enfoque
+nuevo. La validación externa y el balance prolongado siguen pendientes.
 
 ## Entregas pequeñas, en orden
 
@@ -61,8 +74,75 @@ es un avance técnico, pero todavía no cumple este objetivo.
    - Verificación: partida completa, reinicio y recuperación; documentar balance
      pendiente antes de declarar la demo terminada.
 
-Cada entrega se revisa y verifica antes de avanzar. Comercio, interfaz y
-construcción se mantienen en entregas posteriores a la base local.
+7. **Tu ciudad como protagonista** — depende de 6; nuevo rumbo pendiente.
+   - [ ] 7a: sustituir objetivo regional y derrota por condiciones de Valle Verde
+     en los cuatro escenarios; mostrar meta, racha, fracaso y pista locales.
+   - [ ] No consultar población ni cobertura vecinas para resolver una partida;
+     no comerciar con ellas nunca es una condición de derrota.
+   - [ ] 7b: priorizar visualmente plano, necesidades y progreso de Valle Verde;
+     mostrar vecinos como socios externos con inspector de consulta.
+   - [ ] 7c: ajustar expansión inicial de trabajo, alimento, vivienda y almacén
+     para que haya una ampliación local viable con costes y límites visibles.
+   - Verificación: recuperar escasez, ganar y perder por causas locales en los
+     cuatro escenarios; variar el estado vecino no cambia el resultado local.
+     QA de jerarquía visual, teclado y móvil; documentar balance de una expansión.
+8. **Vecinos autosuficientes con lógica propia** — depende de 7.
+   - [ ] 8a: ajustar producción alimentaria, trabajo y capacidad de Puerto Blanco
+     y Pico Gris para sobrevivir sin comercio; las reservas solo cubren el arranque.
+   - [ ] Comparar el mismo inicio con/sin comercio durante 1.000 ticks: cobertura
+     alimentaria completa, sin hambre ni pérdida de población por falta de pan;
+     medir flujo final para descartar supervivencia por agotamiento de reservas.
+   - [ ] 8b: IA determinista acotada para prioridades/puestos y reservas propias;
+     proteger alimento y evitar que excedentes bloqueen su cadena alimentaria.
+   - [ ] Inspector de decisiones: motivo, ajustes, coste y bloqueo; sin controles
+     directos del jugador sobre trabajo, construcción o políticas vecinas.
+   - [ ] 8c: crecimiento y ampliación autónomos cuando prosperan, con materiales,
+     suelo y capacidad alimentaria para la población futura; límites de cadencia.
+   - Verificación: repetición idéntica desde el mismo estado; 1.000 ticks sin
+     comercio y con comercio, también después de una ampliación vecina; costes,
+     capacidad, población y moneda conservan sus invariantes. Comprobar en QA
+     una decisión explicada y una expansión bloqueada por una causa real.
+9. **Relación, amistad e influencia indirecta** — depende de 8.
+   - [ ] 9a: indicador de relación por vecino, alimentado por comercio estable
+     efectivo con ventana y aportación limitada; explicar cada variación.
+   - [ ] 9b: incorporar una acción amistosa acotada (gesto, envío/favor puntual
+     o acuerdo preferente), con coste real, efecto, duración y espera visibles.
+   - [ ] Respetar inventarios, tesorerías, transporte y capacidad; impedir sumar
+     relación ilimitada mediante repetición gratuita o envíos mínimos.
+   - [ ] 9c: elegir bonificaciones limitadas por crecimiento y afinidad: excedente
+     de especialidad, demanda solvente, capacidad o condiciones comerciales;
+     mostrar su causa y magnitud sin convertirlas en metas obligatorias.
+   - [ ] Mantener influencia menor e indirecta: sin órdenes de construcción,
+     puestos o políticas al vecino; sin penalización de subsistencia por ignorarlo.
+   - Verificación: comparar comerciar, no intervenir y realizar una acción;
+     costes/efectos trazables, repetición limitada, invariantes conservados y
+     ninguna bonificación necesaria para la victoria local. QA de confirmación
+     del coste y lectura de relación/ventajas desde la interfaz.
+10. **Profundidad y partidas largas en Valle Verde** — depende de 9.
+    - [ ] 10a: hitos urbanos/económicos locales (población sostenida, vivienda,
+      cadenas ampliadas y solvencia), con condiciones y progreso explícitos.
+    - [ ] 10b: guardado local y exportación/importación de partida con versión
+      de formato, validación y recuperación ante datos inválidos sin perder la
+      partida vigente; conservar reloj, órdenes, decisiones vecinas y relación.
+    - [ ] Verificar continuidad: guardar/cargar y avanzar produce el mismo
+      estado que una ejecución sin interrupción desde el mismo punto.
+    - [ ] 10c: balance prolongado de expansión local y bonificaciones vecinas
+      con/sin comercio; revisar al menos 1.000 ticks por escenario y registrar
+      población, reservas, caja, saturación e hitos, también en el tramo final.
+    - [ ] Una persona externa completa observar → decidir → comprobar en Valle
+      Verde, explica una decisión vecina y reconoce que no tiene que rescatarla.
+    - Verificación: QA de partida completa, guardado/restauración, exportación e
+      importación, reinicio y recuperación; documentar evidencias y límites de
+      balance antes de declarar terminada la demo. Completa la prueba externa
+      pendiente de 6 sin marcar retrospectivamente verificaciones no realizadas.
+
+Cada entrega se divide en slices pequeños y verificables (7a, 7b, etc.); cada
+slice integra comportamiento y explicación, se revisa y verifica antes de avanzar.
+La mayoría del desarrollo, QA y revisiones se delegará en subagentes de Sol
+(GPT 6.1 Sol, esfuerzo medio por defecto), paralelizando solo tareas independientes.
+Cada encargo debe indicar alcance, criterios de aceptación y evidencia esperada.
+Las entregas 1–6 y sus verificaciones siguientes son el historial del prototipo;
+las casillas nuevas permanecen pendientes hasta contar con evidencia propia.
 
 ## Verificación de la primera entrega
 
