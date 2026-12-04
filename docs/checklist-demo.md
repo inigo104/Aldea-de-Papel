@@ -288,9 +288,9 @@ Las dos pruebas con una persona externa permanecen pendientes.
 - Guardado manual de navegador persiste tras recarga; reiniciar/cargar y avanzar
   cinco turnos da estado idéntico al continuo, salvo nota del cuaderno. Exportación
   v1 descargada e importación válida por texto/archivo; JSON inválido conserva partida.
-  Tras la revisión final de Sol 6.1 se endureció `persistence.ts` y `main.ts`
-  (IDs de producción, 300 monedas, recetas canónicas, mínimos de hitos y racha)
-  con regresiones y build verificados en verde.
+  Tras las revisiones finales de Sol 6.1 se endureció `persistence.ts` y `main.ts`
+  (IDs de producción, 300 monedas, recetas canónicas, mínimos de hitos y racha
+  con historial truncado), verificados con 136/136 pruebas y build en verde.
 - Balance largo ejecutado en los cuatro escenarios: ampliación con comercio
   mantiene 16 habitantes y pan al 100 %, pero sal/herramientas bajan a 92,7–92,9 %
   en los últimos 250 ticks y la caja local termina cerca de 5–7 monedas. Sin rutas,

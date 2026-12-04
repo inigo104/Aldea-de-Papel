@@ -1053,3 +1053,25 @@ test('rechaza JSON, versión y datos corruptos con errores en español sin mutar
   const { log: _log, ...expected } = JSON.parse(before);
   assert.equal(continuedJSON(game), JSON.stringify(expected));
 });
+
+test('snapshot acepta racha legítima de 11 cuando el turno más antiguo del historial truncado recuperó población a 12', () => {
+  const game = new Game('hunger');
+  game.step(9);
+  assert.equal(game.state.towns[0]!.village.population, 11);
+  game.apply({ ...game.controls(), farmJobs: 4, bakeryJobs: 4, farmPriority: 5, bakeryPriority: 4, reserve: 2 });
+  game.step(14);
+  assert.equal(game.state.tick, 23);
+  assert.equal(game.state.towns[0]!.village.population, 12);
+  assert.equal(game.streak, 0);
+  game.step(11);
+  assert.equal(game.state.tick, 34);
+  assert.equal(game.streak, 11);
+  const raw = game.serialize(), loaded = new Game();
+  loaded.loadSnapshot(raw);
+  assert.equal(loaded.streak, 11);
+  game.step(10); loaded.step(10);
+  assert.equal(continuedJSON(loaded), continuedJSON(game));
+  const tampered = JSON.parse(raw);
+  tampered.streak = 10;
+  assert.throws(() => loaded.loadSnapshot(JSON.stringify(tampered)), /racha e historial/);
+});

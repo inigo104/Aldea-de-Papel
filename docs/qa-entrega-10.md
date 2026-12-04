@@ -1,8 +1,8 @@
 # QA de entrega 10: partidas largas y persistencia
 
-Verificado el 4 de diciembre de 2026 sobre `5580703c2c691020614dbed84cc0de0ef41ca3a5`.
-Solo se modifica documentación. TypeScript, **135 pruebas**, build y comprobación
-de espacios correctos. [README](../README.md) · [Checklist](checklist-demo.md).
+Balance y recorrido en Chromium verificados el 4 de diciembre de 2026 sobre `5580703c2c691020614dbed84cc0de0ef41ca3a5`,
+con endurecimiento posterior de validación de guardado (`10b`) verificado mediante pruebas y build (véase sección final).
+[README](../README.md) · [Checklist](checklist-demo.md).
 
 El QA técnico está realizado. **La prueba con una persona humana externa sigue
 pendiente**, tanto en entrega 6 como en entrega 10. Los límites de balance
@@ -237,11 +237,12 @@ Tras la revisión de Sol 6.1 sobre `10b`, se añadieron validaciones estrictas e
 rechazo de IDs de producción inválidos (como `"constructor"`), conservación
 exacta de las 300 monedas regionales, recetas/precios/rutas canónicas, mínimos
 temporales de hitos (`neighborhood` ≥ 24, `city` ≥ 44) y coherencia de `streak`
-con el historial, cubiertos por 10 regresiones adicionales en `src/view/game.test.ts`.
-`npm run check`, **135/135 pruebas** y `npm run build` pasan en verde:
+con el historial (admitiendo el límite truncado de 12 turnos), cubiertos por
+regresiones en `src/view/game.test.ts`. `npm run check`, **136/136 pruebas** y
+`npm run build` pasan en verde:
 
-- `dist/index.html`: `bf103357fada34fe9d62b2e98e6327eab22271e9158da021267ad3d459f38c23`
-- `dist/assets/index-Ce2e-xuf.js`: `f11937d97bc2815cc3310d73f57aa3a2ba18d8b5684fb2dee7cfdedfd5324c3d`
+- `dist/index.html`: `17438d2db8c217b8261df887d9bceaf3805624fb95fbf5acc0e564a50cda0c2a`
+- `dist/assets/index-C084mGyc.js`: `90704a05d7d3ea77230badb6dc71d716ef3007dd31823bbb6ad55bd9e4a9f123`
 - `dist/assets/index-DH60aGZN.css`: `bb35513e0a815b96f93b39e1c1cbafba6fdec77a1f32019965d0b224e9e3eb35`
 
 ## Reproducción del balance

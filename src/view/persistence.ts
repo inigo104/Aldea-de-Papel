@@ -153,20 +153,23 @@ export function parseSnapshot(raw: string): Snapshot {
   if (s.history.length !== Math.min(state.tick, 12) || s.history.some((h, i) =>
     h.tick !== state.tick - s.history.length + i + 1 || h.supplied !== (h.valleyBreadCoverage >= 1 - 1e-9))) invalid('el historial');
   let trailingStreak = 0;
+  let truncatedBoundary = false;
   for (let i = s.history.length - 1; i >= 0; i--) {
     const h = s.history[i]!;
-    const prevPop = i > 0 ? s.history[i - 1]!.valleyPopulation : h.tick === 1 ? 12 : undefined;
-    const beforeOk = i === s.history.length - 1 && s.report
-      ? s.report.towns.valley!.local.demography.before.population >= 12
-      : prevPop === undefined || prevPop >= 12;
-    if (h.supplied && h.valleyPopulation >= 12 && beforeOk) trailingStreak++;
-    else break;
+    if (!h.supplied || h.valleyPopulation < 12) break;
+    const beforePop = i === s.history.length - 1 && s.report
+      ? s.report.towns.valley!.local.demography.before.population
+      : i > 0 ? s.history[i - 1]!.valleyPopulation
+      : h.tick === 1 ? 12 : undefined;
+    if (beforePop === undefined) { truncatedBoundary = true; break; }
+    if (beforePop < 12) break;
+    trailingStreak++;
   }
   if (s.history.length === 0) {
     if (s.streak !== 0) invalid('la racha inicial');
-  } else if (trailingStreak < s.history.length || state.tick <= 12) {
-    if (s.streak !== trailingStreak) invalid('la correspondencia entre racha e historial');
-  } else if (s.streak < trailingStreak) {
+  } else if (truncatedBoundary) {
+    if (s.streak < trailingStreak) invalid('la correspondencia entre racha e historial');
+  } else if (s.streak !== trailingStreak) {
     invalid('la correspondencia entre racha e historial');
   }
   if (s.report === null ? state.tick !== 0 : s.report.tick !== state.tick || state.tick === 0) invalid('el informe del último turno');
