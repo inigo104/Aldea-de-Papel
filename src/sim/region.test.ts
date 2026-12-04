@@ -339,26 +339,29 @@ test('malformed regional quantities, policies, routes, IDs, money and loads are 
 
 test('1000-tick trade improves access and sustains all villages with conservative preferential prices', () => {
   const run = (trade: boolean) => {
-    let s = createRegion(); const consumed = emptyStock(); const net = [0, 0, 0];
+    let s = createRegion(); const consumed = emptyStock(), demand = emptyStock(); const net = [0, 0, 0];
     for (let tick = 0; tick < 1000; tick++) {
       const r = advanceRegion(s, { trade });
       for (const [i, t] of s.towns.entries()) {
         const tr = r.report.towns[t.id]!;
-        for (const g of goods) consumed[g] = n(consumed[g] + tr.local.consumed[g]);
+        for (const g of goods) {
+          consumed[g] = n(consumed[g] + tr.local.consumed[g]);
+          demand[g] = n(demand[g] + t.village.population * (t.village.demandPerPerson[g] ?? 0));
+        }
         if (tick >= 750) net[i] = n(net[i]! + tr.cash.sales - tr.cash.purchases);
       }
       s = r.state; validateRegion(s);
     }
-    return { s, consumed, net };
+    return { s, consumed, demand, net };
   };
   const on = run(true), off = run(false);
-  assert.deepEqual(on.s.towns.map(t => t.village.population), [12, 12, 12]);
+  assert.deepEqual(on.s.towns.map(t => t.village.population), [12, 20, 20]);
   assert.equal(money(on.s), 300e9);
   assert.ok(on.s.towns.every(t => t.cash > 0));
   assert.equal(n(on.net.reduce((a, x) => a + x, 0)), 0);
   assert.ok(on.net.every(x => Math.abs(x) < 150));
   for (const g of ['bread', 'salt', 'tools'] as const) assert.ok(on.consumed[g] > off.consumed[g]);
-  assert.deepEqual([on.consumed.bread, on.consumed.salt, on.consumed.tools], [36000, 720, 360]);
+  for (const g of ['bread', 'salt', 'tools'] as const) assert.equal(on.consumed[g], on.demand[g]);
 });
 
 function prosperousRegion(): Region {
@@ -386,11 +389,133 @@ function assertAccounting(before: Region, after: Region, report: ReturnType<type
   validateRegion(after);
 }
 
+test('neighbors expand from real production and trade without injected materials over 1000 ticks', () => {
+  for (const trade of [true, false]) {
+    let s = createRegion();
+    const projects: Record<string, number[]> = { port: [], peak: [] };
+    const net = Object.fromEntries(s.towns.map(t => [t.id, 0]));
+    for (let tick = 0; tick < 1000; tick++) {
+      const r = advanceRegion(s, { trade });
+      assertAccounting(s, r.state, r.report);
+      assert.equal(money(r.state), 300e9);
+      for (const t of r.state.towns) if (tick >= 750) {
+        const tr = r.report.towns[t.id]!;
+        net[t.id] = n(net[t.id]! + tr.cash.sales - tr.cash.purchases);
+      }
+      for (const t of r.state.towns.slice(1)) {
+        const tr = r.report.towns[t.id]!;
+        assert.equal(tr.local.coverage.bread, 1);
+        assert.equal(t.village.demography.hungerStreak, 0);
+        assert.ok(t.village.population >= 12);
+        if (tr.autonomy!.actions.some(a => a.cost)) projects[t.id]!.push(r.state.tick);
+      }
+      if (trade) {
+        for (const t of r.state.towns) {
+          assert.equal(r.report.towns[t.id]!.local.coverage.bread, 1);
+          assert.equal(r.report.towns[t.id]!.local.coverage.salt, 1);
+          assert.equal(r.report.towns[t.id]!.local.coverage.tools, 1);
+          assert.ok(t.cash > 1, `${t.id} loses solvency at tick ${r.state.tick}`);
+        }
+      }
+      s = r.state;
+    }
+    if (trade) {
+      for (const t of s.towns.slice(1)) {
+        assert.ok(projects[t.id]!.length >= 2, `${t.id} must prepare food and build housing`);
+        assert.ok(t.village.population > 12);
+      }
+      assert.ok(Object.values(net).every(x => Math.abs(x) <= 12), 'settled trade must keep treasuries stable');
+    } else {
+      assert.deepEqual(s.towns.map(t => t.cash), [100, 100, 100]);
+      assert.equal(s.cargo.length, 0);
+    }
+  }
+});
+
+test('a warehouse filled entirely with wood clears only the space needed for food and reconciles every unit', () => {
+  let s = createRegion();
+  s.towns[1]!.village.stock = { ...emptyStock(), wood: 200 };
+  validateRegion(s);
+  const first = advanceRegion(s, { trade: false });
+  assert.deepEqual(first, advanceRegion(JSON.parse(JSON.stringify(s)) as Region, { trade: false }));
+  assert.equal(first.report.towns.port!.local.coverage.bread, 1);
+  assert.equal(first.report.towns.port!.autonomy!.spent.wood, 12);
+  assert.equal(first.state.towns[1]!.village.stock.wood, 188);
+  assert.ok(first.report.towns.port!.autonomy!.actions.some(a => a.kind === 'storage' && a.reason.includes('alimento')));
+  for (let tick = 0; tick < 1000; tick++) {
+    const r = advanceRegion(s, { trade: false });
+    assertAccounting(s, r.state, r.report);
+    assert.equal(r.report.towns.port!.local.coverage.bread, 1);
+    assert.equal(r.state.towns[1]!.village.population, 12);
+    assert.equal(r.state.towns[1]!.village.demography.hungerStreak, 0);
+    s = r.state;
+  }
+});
+
+test('emergency storage precedes welfare and growth projects, paying materials instead of discarding surplus', () => {
+  for (const healthy of [false, true]) {
+    const s = healthy ? advanceTicks(createRegion(), 6) : createRegion();
+    const t = s.towns[1]!;
+    t.village.stock = { ...emptyStock(), wood: 199.8, tools: 0.2 };
+    const r = advanceRegion(s, { trade: false }), tr = r.report.towns.port!;
+    assertAccounting(s, r.state, r.report);
+    assert.equal(tr.local.coverage.bread, 1);
+    assert.equal(r.state.towns[1]!.village.capacity, 250);
+    assert.deepEqual(tr.autonomy!.spent, { ...emptyStock(), wood: 4, tools: 0.2 });
+    assert.deepEqual(tr.autonomy!.actions.filter(a => a.cost).map(a => a.kind), ['storage']);
+    assert.ok(tr.autonomy!.actions.some(a => a.reason.includes('alimento')));
+  }
+});
+
+test('blocked storage projects clear minimal non-food surplus in abundance order and preserve protected reserves', () => {
+  for (const limit of ['land', 'capacity', 'cooldown'] as const) {
+    const s = advanceTicks(createRegion(), 6), t = s.towns[1]!;
+    t.village.stock = { ...emptyStock(), wood: 6, iron: 187.8, salt: 6, tools: 0.2 };
+    t.village.demography.history = [];
+    if (limit === 'land') t.autonomy!.landLimit = 0;
+    if (limit === 'capacity') t.autonomy!.capacityLimit = 200;
+    if (limit === 'cooldown') {
+      t.autonomy!.expansions = 1; t.autonomy!.lastExpansionTick = s.tick;
+    }
+    const r = advanceRegion(s, { trade: false }), tr = r.report.towns.port!;
+    assertAccounting(s, r.state, r.report);
+    assert.equal(tr.local.coverage.bread, 1);
+    assert.equal(r.state.towns[1]!.village.capacity, 200);
+    assert.equal(tr.autonomy!.spent.iron, 12);
+    for (const g of goods.filter(g => g !== 'iron')) assert.equal(tr.autonomy!.spent[g], 0);
+    assert.ok(r.state.towns[1]!.village.stock.iron >= t.policy.reserve.iron);
+  }
+});
+
+test('food recovery preserves storage reserved for deliveries that have not arrived yet', () => {
+  const initial = createRegion();
+  initial.routes[0]!.delay = 3;
+  const s = performFriendlyAction(initial, 'port', 'gift').state;
+  s.towns[1]!.village.stock = { ...emptyStock(), wood: 194 };
+  const r = advanceRegion(s, { trade: false });
+  assertAccounting(s, r.state, r.report);
+  assert.equal(r.report.towns.port!.autonomy!.spent.wood, 12);
+  assert.equal(r.report.towns.port!.local.coverage.bread, 1);
+  assert.equal(r.state.cargo[0]!.stock.bread, 6);
+});
+
+test('food recovery uses existing grain before refilling buffers and clears only the remaining space deficit', () => {
+  for (const wood of [188, 196]) {
+    const s = createRegion();
+    s.towns[1]!.village.stock = { ...emptyStock(), grain: 4, wood };
+    const r = advanceRegion(s, { trade: false }), tr = r.report.towns.port!;
+    assertAccounting(s, r.state, r.report);
+    assert.equal(tr.local.coverage.bread, 1);
+    assert.equal(tr.local.produced.grain, 0);
+    assert.equal(tr.autonomy!.spent.wood, Math.max(0, wood - 188));
+  }
+});
+
 test('neighbors cover every bread demand for 1000 ticks from the same start, with real final production', () => {
   const initial = createRegion();
   for (const trade of [false, true]) {
     let s = structuredClone(initial);
-    const final = Object.fromEntries(s.towns.map(t => [t.id, { produced: 0, consumed: 0, imported: 0, sales: 0, purchases: 0, exported: emptyStock() }]));
+    const final = Object.fromEntries(s.towns.map(t => [t.id, { produced: 0, consumed: 0, imported: 0, sales: 0, purchases: 0, openingBread: 0, exported: emptyStock() }]));
     for (let tick = 0; tick < 1000; tick++) {
       const r = advanceRegion(s, { trade });
       assertAccounting(s, r.state, r.report);
@@ -400,11 +525,12 @@ test('neighbors cover every bread demand for 1000 ticks from the same start, wit
           assert.equal(tr.local.coverage.bread, 1);
           assert.equal(tr.local.demography.after.hungerStreak, 0);
           assert.ok(!['hunger', 'emigration'].includes(tr.local.demography.reason));
-          assert.equal(t.village.population, 12);
+          assert.ok(t.village.population >= 12);
           assert.ok(tr.autonomy!.actions.length > 0);
         }
         if (tick >= 750) {
           const f = final[t.id]!;
+          if (tick === 750) f.openingBread = tr.opening.bread;
           f.produced = n(f.produced + tr.local.produced.bread);
           f.consumed = n(f.consumed + tr.local.consumed.bread);
           f.imported = n(f.imported + tr.arrivals.bread);
@@ -419,17 +545,24 @@ test('neighbors cover every bread demand for 1000 ticks from the same start, wit
     else assert.ok(s.towns.every(t => t.cash > 0));
     for (const t of s.towns.slice(1)) {
       const f = final[t.id]!;
-      assert.equal(f.consumed, 3000);
-      assert.equal(f.produced, trade ? 1500 : 3000);
-      assert.equal(f.imported, trade ? 1500 : 0);
-      assert.equal(t.village.stock.bread, trade ? 18 : initial.towns.find(x => x.id === t.id)!.village.stock.bread);
-      assert.equal(t.village.stock.grain, 4);
+      assert.equal(f.consumed, 250 * t.village.population);
+      assert.ok(f.produced > 0);
+      assert.equal(n(f.openingBread + f.produced + f.imported - f.consumed), t.village.stock.bread);
+      if (trade) {
+        assert.ok(f.produced < f.consumed);
+        assert.ok(f.imported > 0);
+      } else {
+        assert.equal(f.produced, f.consumed);
+        assert.equal(f.imported, 0);
+        assert.equal(t.village.stock.bread, initial.towns.find(x => x.id === t.id)!.village.stock.bread);
+      }
+      assert.ok(t.village.stock.grain >= Math.ceil(t.village.population / 3));
     }
     if (trade) {
       for (const f of Object.values(final)) { assert.ok(f.sales > 0); assert.ok(f.purchases > 0); }
-      assert.equal(final.valley!.exported.bread, 3000);
-      assert.ok(final.port!.exported.salt >= 100 && final.port!.exported.salt <= 140);
-      assert.ok(final.peak!.exported.tools >= 50 && final.peak!.exported.tools <= 70);
+      assert.ok(Math.abs(final.valley!.exported.bread - 3000) <= 12);
+      assert.ok(Math.abs(final.port!.exported.salt - (final.valley!.consumed + final.peak!.consumed) * 0.02) <= 2.4);
+      assert.ok(Math.abs(final.peak!.exported.tools - (final.valley!.consumed + final.port!.consumed) * 0.01) <= 1.2);
     } else assert.equal(s.cargo.length, 0);
   }
 });
@@ -482,7 +615,7 @@ test('lost trade, exhausted cash and absent routes trigger local bread productio
       const r = advanceRegion(s, { trade: kind !== 'disabled' });
       for (const t of r.state.towns.slice(1)) {
         assert.equal(r.report.towns[t.id]!.local.coverage.bread, 1);
-        assert.equal(t.village.population, 12);
+        assert.ok(t.village.population >= 12);
       }
       s = r.state;
     }
@@ -703,26 +836,30 @@ test('three branches from the same start distinguish abstention, stable trade an
 
 test('relationship requires significant repeated trade, limits per-tick gains, and explains each delta', () => {
   let s = createRegion();
-  for (let tick = 1; tick <= 600; tick++) {
+  let reachedCordial = false, reachedCap = false;
+  for (let tick = 1; tick <= 1000; tick++) {
     const r = advanceRegion(s), rel = r.report.towns.port!.relation!;
     assert.deepEqual(rel.before, partner(s).relation);
     assert.deepEqual(rel.after, partner(r.state).relation);
     assert.equal(rel.delta, n(rel.after.score - rel.before.score));
     assert.ok(rel.delta >= 0 && rel.delta <= RELATION_RULES.tradeGain);
     assert.ok(rel.causes.length > 0);
+    reachedCap ||= rel.causes.some(cause => cause.includes('máximo de 100'));
     assert.ok(rel.after.tradeWindow.length <= 10);
     if (tick < 5) assert.equal(rel.after.score, 50);
     if (tick === 5) assert.equal(rel.after.score, 50.1);
-    if (tick === 154) {
+    if (rel.before.tier === 'neutral' && rel.after.tier === 'cordial') {
       assert.equal(rel.before.tier, 'neutral'); assert.equal(rel.after.tier, 'cordial');
       assert.equal(rel.label, 'Cordial');
       assert.equal(rel.bonuses.discount, 0); // New level applies to the next dispatch.
+      reachedCordial = true;
     }
-    if (tick === 155) assert.equal(rel.bonuses.discount, 0.05);
+    if (rel.before.tier === 'cordial') assert.equal(rel.bonuses.discount, 0.05);
     s = r.state;
   }
+  assert.ok(reachedCordial);
   assert.equal(partner(s).relation!.score, 100);
-  assert.match(advanceRegion(s).report.towns.port!.relation!.causes[0]!, /máximo de 100/);
+  assert.ok(reachedCap);
 });
 
 test('micro trades cannot farm affinity and one large isolated shipment cannot count as stable commerce', () => {

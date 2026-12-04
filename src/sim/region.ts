@@ -263,6 +263,20 @@ function decideNeighbor(s: Region, t: Town, trade: boolean): NeighborReport | un
     const farmers = Math.ceil(bakers * (bakery?.inputs.grain ?? 0) / (farm?.outputs.grain || 1));
     return { bakers, farmers };
   };
+  const foodSpace = (farmers: number, bakers: number) => {
+    if (!farm || !bakery) return 0;
+    const farmSpace = n(farmers * (sum({ ...emptyStock(), ...farm.outputs }) - sum({ ...emptyStock(), ...farm.inputs })));
+    const bakerySpace = n(bakers * (sum({ ...emptyStock(), ...bakery.outputs }) - sum({ ...emptyStock(), ...bakery.inputs })));
+    return Math.max(0, farmSpace, n(farmSpace + bakerySpace));
+  };
+  const minimumFood = () => {
+    if (!farm || !bakery) return { bakers: 0, farmers: 0, space: 0 };
+    const bakers = Math.min(a.jobLimits.bakery!, Math.ceil(Math.max(0, n(demand - v.stock.bread)) / bakery.outputs.bread!));
+    const farmers = Math.min(a.jobLimits.farm!, Math.ceil(Math.max(0,
+      n(bakers * (bakery.inputs.grain ?? 0) - v.stock.grain)) / farm.outputs.grain!));
+    return { bakers, farmers, space: foodSpace(farmers, bakers) };
+  };
+  const freeSpace = () => n(v.capacity - sum(v.stock) - incoming(s, t.id));
   const healthy = v.demography.history.length === v.demography.window &&
     v.demography.history.every(sample => (['bread', 'salt', 'tools'] as const).every(g =>
       sample.demand[g] > 0 && sample.consumed[g] >= sample.demand[g]));
@@ -272,8 +286,20 @@ function decideNeighbor(s: Region, t: Town, trade: boolean): NeighborReport | un
     futureFood.bakers <= a.jobLimits.bakery! && futureFood.farmers + futureFood.bakers <= future;
   // Every project occupies one finite plot and pays the same declared material cost.
   const cost = { wood: 4, tools: 0.2 };
+  const payProject = () => {
+    for (const g of ['wood', 'tools'] as const) {
+      v.stock[g] = n(v.stock[g] - cost[g]); result.spent[g] = add(result.spent[g], cost[g]);
+    }
+    a.expansions++; a.lastExpansionTick = s.tick;
+  };
+  // Emergency storage takes priority over growth, even without a complete welfare window.
+  const emergencyStorage = freeSpace() < minimumFood().space && a.expansions < a.landLimit &&
+    v.capacity + 50 <= a.capacityLimit &&
+    (a.lastExpansionTick === null || s.tick - a.lastExpansionTick >= a.cooldownTicks) &&
+    v.stock.wood >= cost.wood && v.stock.tools >= cost.tools;
   let project: 'housing' | 'food-capacity' | 'storage' | undefined;
-  if (!healthy) result.blocked = 'Falta bienestar sostenido: se necesita una ventana completa de pan, sal y herramientas.';
+  if (emergencyStorage) project = 'storage';
+  else if (!healthy) result.blocked = 'Falta bienestar sostenido: se necesita una ventana completa de pan, sal y herramientas.';
   else if (v.population < v.housing - 1) result.blocked = 'La vivienda aún tiene plazas: no hace falta ampliar.';
   else if (a.expansions >= a.landLimit) result.blocked = `Límite de suelo: ${a.expansions}/${a.landLimit} solares ocupados.`;
   else if (a.lastExpansionTick !== null && s.tick - a.lastExpansionTick < a.cooldownTicks)
@@ -288,26 +314,24 @@ function decideNeighbor(s: Region, t: Town, trade: boolean): NeighborReport | un
       if (v.capacity + 50 <= a.capacityLimit) project = 'storage';
       else result.blocked = `Capacidad de almacén insuficiente para el alimento futuro; límite ${a.capacityLimit}.`;
     } else project = 'housing';
-    if (project) {
-      const missing = (['wood', 'tools'] as const).filter(g => v.stock[g] < cost[g]);
-      if (missing.length) {
-        result.blocked = `Faltan materiales: ${missing.map(g => `${n(cost[g] - v.stock[g])} ${g === 'wood' ? 'madera' : 'herramientas'}`).join(' y ')} para ${project === 'housing' ? 'vivienda' : project === 'food-capacity' ? 'capacidad alimentaria futura' : 'almacén'}.`;
-      } else {
-        for (const g of ['wood', 'tools'] as const) {
-          v.stock[g] = n(v.stock[g] - cost[g]); result.spent[g] = cost[g];
-        }
-        if (project === 'housing') v.housing += 4;
-        else if (project === 'storage') v.capacity += 50;
-        else {
-          a.jobLimits.farm = Math.max(a.jobLimits.farm!, futureFood.farmers);
-          a.jobLimits.bakery = Math.max(a.jobLimits.bakery!, futureFood.bakers);
-        }
-        a.expansions++; a.lastExpansionTick = s.tick;
-        action({ kind: project, cost,
-          message: project === 'housing' ? 'Construye vivienda: +4 plazas.' : project === 'storage' ? 'Amplía el almacén: +50 unidades.' :
-            `Amplía alimento: hasta ${a.jobLimits.farm} puestos de granja y ${a.jobLimits.bakery} de panadería.`,
-          reason: `Bienestar sostenido y vivienda casi llena; preparación para ${future} habitantes. Coste: 4 madera y 0,2 herramientas.` });
+  }
+  if (project) {
+    const missing = (['wood', 'tools'] as const).filter(g => v.stock[g] < cost[g]);
+    if (missing.length) {
+      result.blocked = `Faltan materiales: ${missing.map(g => `${n(cost[g] - v.stock[g])} ${g === 'wood' ? 'madera' : 'herramientas'}`).join(' y ')} para ${project === 'housing' ? 'vivienda' : project === 'food-capacity' ? 'capacidad alimentaria futura' : 'almacén'}.`;
+    } else {
+      payProject();
+      if (project === 'housing') v.housing += 4;
+      else if (project === 'storage') v.capacity += 50;
+      else {
+        a.jobLimits.farm = Math.max(a.jobLimits.farm!, futureFood.farmers);
+        a.jobLimits.bakery = Math.max(a.jobLimits.bakery!, futureFood.bakers);
       }
+      action({ kind: project, cost,
+        message: project === 'housing' ? 'Construye vivienda: +4 plazas.' : project === 'storage' ? 'Amplía el almacén: +50 unidades.' :
+          `Amplía alimento: hasta ${a.jobLimits.farm} puestos de granja y ${a.jobLimits.bakery} de panadería.`,
+        reason: emergencyStorage ? 'La producción de alimento necesita espacio inmediato. Coste real: 4 madera y 0,2 herramientas.' :
+          `Bienestar sostenido y vivienda casi llena; preparación para ${future} habitantes. Coste: 4 madera y 0,2 herramientas.` });
     }
   }
   const targetBread = Math.max(1e-9, n(2 * demand));
@@ -326,14 +350,35 @@ function decideNeighbor(s: Region, t: Town, trade: boolean): NeighborReport | un
   };
   if (farm && bakery) {
     // Bread purchases are optional: abandon this saving as soon as the safe buffer falls.
-    const optionalImport = trade && t.cash > 0 && s.routes.some(r => r.a === t.id || r.b === t.id) && v.stock.bread >= targetBread;
+    // Keep working capital for essential imports and construction instead of spending it on optional bread.
+    const workingCapital = 50;
+    const optionalImport = trade && t.cash >= workingCapital && s.routes.some(r => r.a === t.id || r.b === t.id) && v.stock.bread >= targetBread;
     const desired = optionalImport ? n(demand * 1.5) : targetBread;
     const bakers = Math.min(a.jobLimits.bakery!, Math.ceil(Math.max(0, n(demand + desired - v.stock.bread)) / bakery.outputs.bread!));
     const grainBuffer = Math.max(2, foodPlan(v.population).bakers * (bakery.inputs.grain ?? 0));
     const farmers = Math.ceil(Math.max(0, n(grainBuffer + bakers * (bakery.inputs.grain ?? 0) - v.stock.grain)) / farm.outputs.grain!);
     setJobs(farm, farmers, 'food', 'Protege grano para la panadería antes de emplear trabajo en la especialidad.', 100);
     setJobs(bakery, bakers, 'food', optionalImport ? 'Reserva segura: compra pan opcional para liberar trabajo; puede volver a producirlo localmente.' :
-      'Protege alimento local: repone consumo y reserva sin depender de compras.', 90);
+      trade && t.cash < workingCapital ? 'Tesorería inferior a 50 monedas: produce pan local para conservar capital destinado a compras esenciales.' :
+        'Protege alimento local: repone consumo y reserva sin depender de compras.', 90);
+
+    // Reserve the peak occupancy of the minimum whole-batch food chain, before consumption.
+    const minimum = minimumFood();
+    if (freeSpace() < foodSpace(farm.jobs, bakery.jobs)) {
+      // Discard only non-food excess above protected minima; no cash or goods are created.
+      const surplus = (g: Good) => Math.max(0, n(v.stock[g] - reserve(t, g)));
+      const candidates: Good[] = ['wood', 'iron', 'salt', 'tools'];
+      candidates.sort((x, y) => surplus(y) - surplus(x));
+      for (const g of candidates) {
+        const amount = Math.min(surplus(g), Math.max(0, n(minimum.space - freeSpace())));
+        if (!amount) continue;
+        v.stock[g] = add(v.stock[g], -amount); result.spent[g] = add(result.spent[g], amount);
+        action({ kind: 'storage', message: `Despeja ${amount} ${g} de excedente del almacén.`,
+          reason: 'Libera solo el espacio mínimo para desbloquear la producción de alimento; retirada registrada como gasto.' });
+      }
+      setJobs(farm, minimum.farmers, 'food', 'Prioriza el alimento mínimo antes de reponer reservas de grano.', 100);
+      setJobs(bakery, minimum.bakers, 'food', 'Prioriza el alimento mínimo mientras recupera espacio de almacén.', 90);
+    }
   }
   const tight = sum(v.stock) + incoming(s, t.id) > v.capacity * 0.8;
   for (const b of v.buildings.filter(b => ['saltworks', 'mine', 'woodcutter', 'smith'].includes(b.id))) {
