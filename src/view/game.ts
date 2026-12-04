@@ -5,22 +5,22 @@ import { construct, construction, demolish, initialPlots, type Tool } from './se
 
 export type Scenario = 'scarcity' | 'balance' | 'hunger' | 'blockade';
 const goodNames: Record<Good, string> = { grain: 'Grano', bread: 'Pan', wood: 'Madera', iron: 'Hierro', tools: 'Herramientas', salt: 'Sal' };
-const objective = 'Consigue 10 turnos seguidos de consumo completo de pan en los tres pueblos, manteniendo al menos 36 habitantes.';
-const failure = 'La partida termina si un pueblo se queda sin habitantes. Si hay emigración, recupera población antes de completar la racha.';
+const objective = 'Consigue 10 turnos seguidos de consumo de pan al 100 % en Valle Verde, con al menos 12 habitantes al inicio y al cierre de cada turno. Puedes crecer por encima de 12.';
+const failure = 'Solo pierdes si Valle Verde se queda sin habitantes. La población y el hambre de los socios externos no deciden tu partida; comerciar es opcional.';
 export const scenarios: Record<Scenario, { name: string; summary: string; objective: string; failure: string; hint: string }> = {
-  scarcity: { name: 'Escasez agrícola', summary: 'La granja de Valle Verde tiene solo 2 puestos: falta grano para alimentar a la región.', objective, failure,
-    hint: 'Sube la granja de 2 a 4 puestos y mantén su prioridad por encima de la panadería. Aplica trabajo y observa el siguiente turno.' },
-  balance: { name: 'Equilibrio', summary: 'Los tres pueblos empiezan abastecidos y comercian entre sí. Practica la expansión sin perder ese equilibrio.', objective, failure,
+  scarcity: { name: 'Escasez agrícola', summary: 'La granja de Valle Verde tiene solo 1 puesto: su cadena de pan necesita recuperar grano.', objective, failure,
+    hint: 'Sube la granja de 1 a 4 puestos y mantén su prioridad por encima de la panadería. Aplica trabajo y observa el siguiente turno.' },
+  balance: { name: 'Equilibrio', summary: 'Valle Verde empieza abastecida. Sostén a sus habitantes y practica la expansión con sus reservas locales de sal y herramientas.', objective, failure,
     hint: 'Avanza 10 turnos para comprobar el suministro. Para ampliar, construye un aserradero y reserva un solar residencial; vigila los excedentes.' },
   hunger: { name: 'Crisis de hambre', summary: 'Quedan muy pocas reservas de pan y grano. La granja tiene solo un puesto y la panadería está parada: Valle Verde corre peligro de vaciarse.', objective, failure,
-    hint: 'Actúa pronto: pon 4 puestos en granja y panadería, con prioridades 5 y 4. Una reserva de pan de 2 turnos permite alimentar a Valle Verde y vender a los vecinos.' },
-  blockade: { name: 'Bloqueo comercial', summary: 'Valle Verde guarda demasiado pan y exige precios imposibles: no vende pan ni compra sal y herramientas.', objective, failure,
+    hint: 'Actúa pronto: pon 4 puestos en granja y panadería, con prioridades 5 y 4. Una reserva de pan de 2 turnos permite alimentar a Valle Verde y vender el excedente para financiar su prosperidad.' },
+  blockade: { name: 'Bloqueo comercial', summary: 'Valle Verde guarda demasiado pan y exige precios imposibles: no consigue vender su excedente ni importar sal y herramientas. Esto amenaza su prosperidad y llena su almacén; el pan local aún permite ganar.', objective, failure,
     hint: 'Prueba objetivo de pan 36, reserva de 2 turnos, exportación de pan con venta mínima 0, compra máxima de sal 50 y de herramientas 100. Aplica comercio y compara las compras pendientes.' },
 };
 export interface WorkPolicy { id: string; jobs: number; priority: number }
 export interface TradeGoodPolicy { target: number; reserve?: number; maxBuy: number; minSell: number; allowExport: boolean }
 export interface TradePolicies { breadReserveTicks: number; goods: Record<Good, TradeGoodPolicy> }
-export interface HistoryEntry { tick: number; population: number; valleyBread: number; valleyCash: number; cargoCount: number; supplied: boolean }
+export interface HistoryEntry { tick: number; valleyPopulation: number; valleyBread: number; valleyCash: number; valleyCargoCount: number; valleyBreadCoverage: number; supplied: boolean }
 export interface Controls { farmJobs: number; bakeryJobs: number; farmPriority: number; bakeryPriority: number; reserve: number }
 export class Game {
   state = createRegion();
@@ -39,8 +39,13 @@ export class Game {
     this.scenario = scenario;
     this.state = createRegion();
     this.plots = initialPlots();
+    // Finite local expansion buffer, separate from the regional simulation benchmark.
+    // Covers construction and the gradual arrival of four inhabitants; no free income.
+    const valley = this.state.towns.find(t => t.id === 'valley')!;
+    valley.village.stock.salt = 4.8;
+    valley.village.stock.tools = 2.4;
     this.pausedJobs.clear();
-    if (scenario === 'scarcity') this.state.towns[0]!.village.buildings[0]!.jobs = 2;
+    if (scenario === 'scarcity') this.state.towns[0]!.village.buildings[0]!.jobs = 1;
     if (scenario === 'hunger') {
       for (const t of this.state.towns) {
         t.village.stock.bread = t.id === 'valley' ? 6 : 12;
@@ -185,20 +190,21 @@ export class Game {
       }
       const next = advanceRegion(this.state);
       this.state = next.state; this.report = next.report;
-      const supplied = this.state.towns.every(t => (this.report!.towns[t.id]!.local.coverage.bread ?? 0) >= 1 - 1e-9);
-      const consumedFor = this.state.towns.reduce((sum, t) => sum + this.report!.towns[t.id]!.local.demography.before.population, 0);
       const valley = this.state.towns.find(t => t.id === 'valley')!;
-      this.history.push({ tick: this.state.tick, population: this.state.towns.reduce((sum, t) => sum + t.village.population, 0),
-        valleyBread: valley.village.stock.bread, valleyCash: valley.cash, cargoCount: this.state.cargo.length, supplied });
+      const r = this.report.towns.valley!.local;
+      const valleyBreadCoverage = r.coverage.bread ?? 0;
+      const supplied = valleyBreadCoverage >= 1 - 1e-9;
+      this.history.push({ tick: this.state.tick, valleyPopulation: valley.village.population,
+        valleyBread: valley.village.stock.bread, valleyCash: valley.cash,
+        valleyCargoCount: this.state.cargo.filter(c => c.from === 'valley' || c.to === 'valley').length,
+        valleyBreadCoverage, supplied });
       if (this.history.length > 12) this.history.shift();
-      this.streak = supplied && consumedFor >= 36 && this.state.towns.reduce((sum, t) => sum + t.village.population, 0) >= 36 ? this.streak + 1 : 0;
-      for (const t of this.state.towns) {
-        const r = this.report.towns[t.id]!.local;
-        if ((r.coverage.bread ?? 0) < 1 - 1e-9) this.note(`${t.name}: falta pan; consumo ${r.consumed.bread} de ${r.demography.before.population}.`);
-        if (r.demography.before.population !== t.village.population) this.note(`${t.name}: población ${r.demography.before.population} → ${t.village.population}.`);
-      }
-      if (!this.won && this.streak >= 10) { this.won = true; this.note('Objetivo conseguido: 10 turnos de pan para al menos 36 habitantes.'); }
-      if (this.state.towns.some(t => t.village.population === 0)) { this.failed = true; this.playing = false; this.note('Fracaso: un pueblo se ha quedado sin habitantes. Reinicia para volver a intentarlo.'); }
+      this.streak = supplied && r.demography.before.population >= 12 && valley.village.population >= 12 ? this.streak + 1 : 0;
+      if (!supplied) this.note(`Valle Verde: falta pan; consumo ${r.consumed.bread} de ${r.demography.before.population}.`);
+      if (r.demography.before.population !== valley.village.population)
+        this.note(`Valle Verde: población ${r.demography.before.population} → ${valley.village.population}.`);
+      if (!this.won && this.streak >= 10) { this.won = true; this.note('Objetivo conseguido: 10 turnos de pan al 100 % para al menos 12 habitantes de Valle Verde.'); }
+      if (valley.village.population === 0) { this.failed = true; this.playing = false; this.note('Fracaso: Valle Verde se ha quedado sin habitantes. Reinicia para volver a intentarlo.'); }
     }
   }
 }

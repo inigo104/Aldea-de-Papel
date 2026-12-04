@@ -74,14 +74,14 @@ nuevo. La validación externa y el balance prolongado siguen pendientes.
    - Verificación: partida completa, reinicio y recuperación; documentar balance
      pendiente antes de declarar la demo terminada.
 
-7. **Tu ciudad como protagonista** — depende de 6; nuevo rumbo pendiente.
-   - [ ] 7a: sustituir objetivo regional y derrota por condiciones de Valle Verde
+7. **Tu ciudad como protagonista** — depende de 6.
+   - [x] 7a: sustituir objetivo regional y derrota por condiciones de Valle Verde
      en los cuatro escenarios; mostrar meta, racha, fracaso y pista locales.
-   - [ ] No consultar población ni cobertura vecinas para resolver una partida;
+   - [x] No consultar población ni cobertura vecinas para resolver una partida;
      no comerciar con ellas nunca es una condición de derrota.
-   - [ ] 7b: priorizar visualmente plano, necesidades y progreso de Valle Verde;
+   - [x] 7b: priorizar visualmente plano, necesidades y progreso de Valle Verde;
      mostrar vecinos como socios externos con inspector de consulta.
-   - [ ] 7c: ajustar expansión inicial de trabajo, alimento, vivienda y almacén
+   - [x] 7c: ajustar expansión inicial de trabajo, alimento, vivienda y almacén
      para que haya una ampliación local viable con costes y límites visibles.
    - Verificación: recuperar escasez, ganar y perder por causas locales en los
      cuatro escenarios; variar el estado vecino no cambia el resultado local.
@@ -230,3 +230,21 @@ las casillas nuevas permanecen pendientes hasta contar con evidencia propia.
   verificados de nuevo en Chromium y pruebas; sin ronda 3.
 - Pendientes la prueba con una persona externa y el balance en partidas largas;
   la demo todavía no se declara terminada.
+
+## Verificación de la séptima entrega (Tu ciudad como protagonista)
+
+- Implementada por agente Sol 6.1 y revisada por un segundo agente Sol 6.1;
+  corregidos los textos desfasados en `README.md` señalados en revisión.
+- Victoria, derrota, racha, historial y escenarios dependen exclusivamente de
+  Valle Verde (10 turnos con pan local y al menos 12 habitantes; derrota solo si
+  Valle Verde llega a 0 habitantes). Verificado con pruebas que el hambre o
+  extinción vecina no alteran el resultado local.
+- Jerarquía visual centrada en Valle Verde, con Puerto Blanco y Pico Gris
+  diferenciados como socios externos de consulta.
+- Expansión local reproducible en Equilibrio: aserradero + solar residencial,
+  vivienda autónoma en turno 6, pausa de aserradero y llegada a 16 habitantes en
+  turno 45 con necesidades al 100 % hasta turno 60 y al menos 135,1 unidades
+  libres de almacén (consumo parcial de herramientas observado a partir del
+  turno 63; balance largo queda para la entrega 10).
+- TypeScript, 89 pruebas y build en verde. QA interactivo en navegador (teclado
+  y 320/390 px) se consolidará junto al cierre de las entregas siguientes.

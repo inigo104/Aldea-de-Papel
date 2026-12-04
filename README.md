@@ -18,18 +18,21 @@ npm run dev
 ```
 
 Abre la dirección local que muestra Vite (normalmente `http://127.0.0.1:5173`).
-La partida comienza pausada. Los cuatro escenarios comparten el objetivo de
-completar diez turnos seguidos con pan para los tres pueblos y **al menos
-36 habitantes**. La partida termina si un pueblo se vacía. Cada escenario
-muestra sus condiciones y una pista para intervenir:
+La partida comienza pausada. Los cuatro escenarios comparten el objetivo local de
+completar diez turnos seguidos con pan en **Valle Verde** y **al menos
+12 habitantes**. La partida termina solo si Valle Verde se vacía; los pueblos
+vecinos (Puerto Blanco y Pico Gris) actúan como socios externos de consulta y su
+estado no determina la victoria ni la derrota. Cada escenario muestra sus
+condiciones y una pista para intervenir:
 
-- **Escasez agrícola**: recorrido guiado; sube la granja de 2 a 4 puestos,
+- **Escasez agrícola**: recorrido guiado; sube la granja de 1 a 4 puestos,
   aplica trabajo y observa la recuperación.
-- **Equilibrio**: región abastecida para practicar la expansión.
+- **Equilibrio**: Valle Verde abastecido para practicar la expansión local.
 - **Crisis de hambre**: reservas escasas y panadería parada; recupera trabajo,
-  alimento y población antes de completar la racha.
+  alimento y población local antes de completar la racha.
 - **Bloqueo comercial**: reservas y precios impiden el intercambio; ajusta la
-  política comercial para volver a vender pan e importar sal y herramientas.
+  política comercial para volver a vender excedente de pan e importar sal y
+  herramientas.
 
 Selecciona pueblos para inspeccionarlos, avanza 1 o 5 turnos, activa o pausa
 «Turnos automáticos», cambia la velocidad o reinicia. En «Trabajo y prioridades»
@@ -59,7 +62,7 @@ los almacenes cuya capacidad esté comprometida con stock o cargas en tránsito
 se protegen; al pulsarlos aparece el motivo. Los edificios base se detienen
 poniendo sus puestos a 0. Las distancias del plano todavía no afectan a la economía.
 
-El objetivo admite **al menos 36 habitantes** para poder seguir creciendo.
+El objetivo admite **al menos 12 habitantes en Valle Verde** para poder seguir creciendo.
 El balance de partidas largas y la prueba con una persona externa siguen pendientes.
 La expansión económica sigue siendo experimental: producir más puede bajar
 ingresos, llenar almacenes y bloquear la cadena alimentaria. El resumen de turno

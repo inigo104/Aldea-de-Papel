@@ -64,3 +64,15 @@ h2 small { display: block; font-family: 'Segoe UI', sans-serif; font-size: .8rem
   .plot { min-height: 84px; }
   .build-tools { grid-template-columns: 1fr; }
 }
+
+.city-state { margin-bottom: 24px; border-top: 5px solid #315a48 !important; }
+.city-state .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+#city-storage { border-left: 3px solid #9c7435; padding-left: 12px; }
+.consultation { border-top: 2px dashed #adb7a6; padding-top: 24px; }
+#towns { display: block; }
+#towns button { width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.local-choice { margin-bottom: 14px; }
+.external-partners { background: #e9e9df; border: 1px dashed #8a9386; padding: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.external-partners h3 { grid-column: 1 / -1; margin: 0; }
+main, main > *, .table-wrap { min-width: 0; }
+@media (max-width: 560px) { .external-partners { grid-template-columns: 1fr; } }
