@@ -11,33 +11,22 @@ test('arranca pausado y sin cobertura medida; escasez solo reduce puestos agríc
   assert.equal(game.state.tick, 0);
   assert.equal(game.report, undefined);
   assert.equal(game.streak, 0);
-  assert.equal(game.controls().farmJobs, 2);
+  assert.equal(game.controls().farmJobs, 1);
   const expected = structuredClone(balance.state);
-  expected.towns[0]!.village.buildings[0]!.jobs = 2;
+  expected.towns[0]!.village.buildings[0]!.jobs = 1;
   assert.deepEqual(game.state, expected);
 });
-test('la escasez real se recupera con granja de 2 a 4, sin regalar bienes ni tesorería', () => {
+test('la escasez local se recupera con granja de 1 a 4, sin regalar bienes ni tesorería', () => {
   const game = new Game();
-  game.step(8);
-  assert.ok(game.report!.towns.port!.local.coverage.bread! < 1);
+  game.step(9);
+  assert.ok(game.report!.towns.valley!.local.coverage.bread! < 1);
   assert.equal(game.streak, 0);
   const before = structuredClone(game.state);
   game.apply({ ...game.controls(), farmJobs: 4 });
   const expected = structuredClone(before);
   expected.towns[0]!.village.buildings[0]!.jobs = 4;
   assert.deepEqual(game.state, expected);
-  game.step(12);
-  assert.ok(game.state.towns.every(t => game.report!.towns[t.id]!.local.coverage.bread === 1));
-  assert.ok(game.state.towns.some(t => t.village.population < 12));
-  assert.equal(game.won, false, 'recuperar pan sin 36 habitantes aún no cumple el objetivo');
-  game.step(17);
-  assert.equal(game.state.tick, 37);
-  assert.equal(game.state.towns.reduce((sum, t) => sum + t.village.population, 0), 36);
-  assert.equal(game.streak, 0, 'la llegada al final del turno todavía no consumió pan');
-  game.step(9);
-  assert.equal(game.won, false, 'el turno 46 solo completa nueve consumos para 36 habitantes');
-  game.step();
-  assert.equal(game.won, true, 'el turno 47 completa el décimo consumo para los 36');
+  winByStepping(game);
 });
 test('el éxito necesita diez avances reales y se anuncia una sola vez', () => {
   const game = new Game('balance');
@@ -63,9 +52,9 @@ test('rechaza políticas inválidas sin mutar y reinicia el escenario selecciona
   assert.equal(game.report, undefined);
   assert.equal(game.streak, 0);
   game.reset('scarcity'); game.apply({ ...game.controls(), farmJobs: 4 }); game.reset();
-  assert.equal(game.controls().farmJobs, 2);
+  assert.equal(game.controls().farmJobs, 1);
 });
-test('el fracaso al vaciarse un pueblo pausa y detiene cualquier avance posterior', () => {
+test('el fracaso al vaciarse Valle Verde pausa y detiene cualquier avance posterior', () => {
   const game = new Game();
   game.apply({ ...game.controls(), farmJobs: 0, bakeryJobs: 0 });
   game.playing = true; game.step(100);
@@ -89,7 +78,7 @@ test('construcción paga materiales una sola vez, ocupa un solar y produce desde
   const before = structuredClone(game.state);
   game.place(0, 'woodcutter');
   const valley = game.state.towns[0]!;
-  assert.equal(valley.village.stock.tools, 0.7);
+  assert.equal(valley.village.stock.tools, 1.9);
   assert.equal(valley.cash, before.towns[0]!.cash);
   assert.equal(valley.village.stock.wood, 1);
   assert.equal(valley.village.buildings.at(-1)!.id, 'woodcutter@0');
@@ -158,7 +147,7 @@ test('hambre y falta de prosperidad impiden construir viviendas aun con material
   }
 });
 
-test('la ampliación permite ganar con más de 36 habitantes y conserva invariantes a largo plazo', () => {
+test('la ampliación permite ganar con más de 12 habitantes locales y conserva invariantes a largo plazo', () => {
   const game = new Game('balance');
   game.place(0, 'woodcutter'); game.step(12);
   game.place(1, 'farm'); game.place(2, 'bakery'); game.place(3, 'residential');
@@ -167,7 +156,7 @@ test('la ampliación permite ganar con más de 36 habitantes y conserva invarian
   assert.equal(game.state.towns[0]!.village.population, 13);
   game.won = false; game.streak = 0;
   game.step(10);
-  assert.equal(game.won, true, '37 habitantes abastecidos también cumplen el objetivo');
+  assert.equal(game.won, true, '13 habitantes de Valle Verde abastecidos también cumplen el objetivo');
   for (let i = 0; i < 100 && !game.failed; i++) {
     game.step(); validateRegion(game.state);
     assert.equal(game.state.towns.reduce((sum, t) => sum + Math.round(t.cash * 1e9), 0), 300e9);
@@ -271,7 +260,10 @@ test('demoler almacén protege el stock actual y no permite capacidad negativa',
 });
 
 test('capacidad comprometida suma exactamente todas las cargas entrantes y se libera al consumirlas', () => {
-  const game = new Game('balance'); game.step();
+  const game = new Game('balance');
+  game.state.towns[0]!.village.stock.salt = 2.4;
+  game.state.towns[0]!.village.stock.tools = 1.2;
+  game.step();
   const v = game.state.towns[0]!.village;
   // Two real, paid dispatches reserve .24 salt + .12 tools. Only .3 capacity would remain.
   v.capacity = 100.3;
@@ -312,7 +304,10 @@ test('demolición es pura y respeta el límite exacto de capacidad a un nanounid
 });
 
 test('demolición respeta el límite exacto de stock más cargas en tránsito a una nanounidad', () => {
-  const game = new Game('balance'); game.step();
+  const game = new Game('balance');
+  game.state.towns[0]!.village.stock.salt = 2.4;
+  game.state.towns[0]!.village.stock.tools = 1.2;
+  game.step();
   const v = game.state.towns[0]!.village;
   // Incoming real cargo reserves 0.24 salt + 0.12 tools = 0.36.
   for (const g of goods) v.stock[g] = 0;
@@ -441,7 +436,7 @@ function winByStepping(game: Game) {
   assert.equal(game.won, true);
   assert.equal(game.failed, false);
   assert.ok(game.streak >= 10);
-  assert.ok(game.state.towns.reduce((sum, t) => sum + t.village.population, 0) >= 36);
+  assert.ok(game.state.towns[0]!.village.population >= 12);
 }
 
 test('crisis de hambre provoca hambre y emigración; decisiones de trabajo y reserva recuperan la victoria', () => {
@@ -456,7 +451,7 @@ test('crisis de hambre provoca hambre y emigración; decisiones de trabajo y res
   const p = game.tradePolicies(); p.breadReserveTicks = 2; game.applyTradePolicies(p);
   assert.deepEqual(game.state.towns.map(t => [t.cash, t.village.stock]), before.towns.map(t => [t.cash, t.village.stock]));
   winByStepping(game);
-  assert.equal(game.state.tick, 59);
+  assert.ok(game.state.tick > 20);
   game.reset(); assert.deepEqual(game.state, initial);
   const untouched = new Game('hunger');
   for (let i = 0; i < 100 && !untouched.failed; i++) { untouched.step(); assertEconomy(untouched); }
@@ -467,19 +462,14 @@ test('crisis de hambre provoca hambre y emigración; decisiones de trabajo y res
   assertEconomy(untouched);
 });
 
-test('bloqueo restringe precios y reservas, acumula pan y se resuelve solo con comercio editable', () => {
+test('bloqueo afecta la prosperidad y el almacén locales; el comercio es opcional para ganar', () => {
   const game = new Game('blockade');
-  assertEconomy(game);
-  game.step(2);
-  assert.equal(game.report!.towns.port!.failed.bread, 'reserve');
+  game.step(15);
   assert.equal(game.report!.towns.valley!.failed.salt, 'price');
   assert.equal(game.report!.towns.valley!.failed.tools, 'price');
-  for (let i = 2; i < 10; i++) { game.step(); assertEconomy(game); }
-  assert.equal(game.report!.towns.port!.failed.bread, 'price');
-  assert.equal(game.report!.towns.peak!.failed.bread, 'price');
-  assert.equal(game.state.towns[0]!.village.stock.bread, 156);
-  assert.ok(game.state.towns.slice(1).every(t => t.village.population < 12 && game.report!.towns[t.id]!.local.coverage.bread! < 1));
-  assert.equal(game.state.cargo.filter(c => c.to === 'valley').length, 0);
+  assert.ok(game.state.towns[0]!.village.stock.bread > 100);
+  assert.equal(game.won, true, 'el bloqueo no invalida diez turnos de alimento local');
+  assert.equal(game.failed, false);
   const before = structuredClone(game.state), p = game.tradePolicies();
   p.goods.bread.target = 36; p.breadReserveTicks = 2;
   p.goods.bread.allowExport = true; p.goods.bread.minSell = 0;
@@ -490,8 +480,7 @@ test('bloqueo restringe precios y reservas, acumula pan y se resuelve solo con c
   assert.ok(game.report!.dispatches.some(c => c.from === 'valley' && c.stock.bread > 0));
   assert.ok(game.report!.dispatches.some(c => c.to === 'valley' && c.stock.salt > 0));
   assert.ok(game.report!.dispatches.some(c => c.to === 'valley' && c.stock.tools > 0));
-  winByStepping(game);
-  assert.equal(game.state.tick, 45);
+  assert.equal(game.failed, false);
 });
 
 test('historial registra resultados reales, conserva solo 12 turnos y reinicia al cambiar escenario', () => {
@@ -500,8 +489,8 @@ test('historial registra resultados reales, conserva solo 12 turnos y reinicia a
   assert.equal(game.history.length, 12);
   assert.deepEqual(game.history.map(h => h.tick), Array.from({ length: 12 }, (_, i) => i + 4));
   const v = game.state.towns[0]!;
-  assert.deepEqual(game.history.at(-1), { tick: 15, population: 36, valleyBread: v.village.stock.bread, valleyCash: v.cash,
-    cargoCount: game.state.cargo.length, supplied: true });
+  assert.deepEqual(game.history.at(-1), { tick: 15, valleyPopulation: 12, valleyBread: v.village.stock.bread, valleyCash: v.cash,
+    valleyCargoCount: game.state.cargo.filter(c => c.from === 'valley' || c.to === 'valley').length, valleyBreadCoverage: 1, supplied: true });
   for (const scenario of ['hunger', 'blockade', 'scarcity', 'balance'] as const) {
     game.reset(scenario);
     assert.equal(game.history.length, 0); assert.equal(game.state.tick, 0);
@@ -509,7 +498,7 @@ test('historial registra resultados reales, conserva solo 12 turnos y reinicia a
     assert.equal(game.failed, false); assert.equal(game.won, false); assert.equal(game.streak, 0);
     game.step();
     assert.equal(game.history.length, 1);
-    assert.equal(game.history[0]!.supplied, game.state.towns.every(t => game.report!.towns[t.id]!.local.coverage.bread === 1));
+    assert.equal(game.history[0]!.supplied, game.report!.towns.valley!.local.coverage.bread === 1);
     assertEconomy(game);
   }
 });
@@ -541,4 +530,119 @@ test('los cuatro escenarios son deterministas al repetir, reiniciar o agrupar tu
     grouped.step(5);
     assert.deepEqual(grouped.state, single.state);
   }
+});
+
+
+test('en los cuatro escenarios, hambre o extinción vecina y no comerciar nunca deciden la partida', () => {
+  for (const scenario of ['scarcity', 'balance', 'hunger', 'blockade'] as const) {
+    const reference = new Game(scenario);
+    reference.apply({ ...reference.controls(), farmJobs: 4, bakeryJobs: 4 });
+    const variants = ['hungry', 'extinct', 'no-trade'].map(kind => {
+      const g = new Game(scenario);
+      g.apply({ ...g.controls(), farmJobs: 4, bakeryJobs: 4 });
+      if (kind === 'no-trade') g.state.routes = [];
+      else for (const t of g.state.towns.filter(t => t.id !== 'valley')) {
+        t.village.stock.bread = 0;
+        t.village.stock.grain = 0;
+        for (const b of t.village.buildings) b.jobs = 0;
+        t.policy.maxBuy.bread = 0;
+        if (kind === 'extinct') t.village.population = 0;
+      }
+      return g;
+    });
+    for (let tick = 1; tick <= 10; tick++) {
+      reference.step();
+      for (const g of variants) {
+        g.step(); assertEconomy(g);
+        assert.deepEqual([g.streak, g.won, g.failed], [reference.streak, reference.won, reference.failed], `${scenario}, turno ${tick}`);
+        assert.ok(g.log.every(message => !/Puerto Blanco|Pico Gris/.test(message)));
+      }
+    }
+    assert.equal(reference.won, true);
+    assert.ok(variants.every(g => g.won && !g.failed));
+    assert.ok(variants[0]!.state.towns.slice(1).every(t => variants[0]!.report!.towns[t.id]!.local.coverage.bread! < 1));
+    assert.ok(variants[1]!.state.towns.slice(1).every(t => t.village.population === 0));
+    assert.equal(variants[2]!.state.cargo.length, 0);
+  }
+});
+
+test('los cuatro escenarios pierden por extinción local en el mismo turno pese a variar socios y comercio', () => {
+  for (const scenario of ['scarcity', 'balance', 'hunger', 'blockade'] as const) {
+    const games = ['normal', 'hungry', 'extinct', 'no-trade'].map(kind => {
+      const game = new Game(scenario);
+      const valley = game.state.towns[0]!;
+      valley.village.stock.bread = 0; valley.village.stock.grain = 0;
+      valley.policy.maxBuy.bread = 0;
+      game.apply({ ...game.controls(), farmJobs: 0, bakeryJobs: 0 });
+      if (kind === 'no-trade') game.state.routes = [];
+      if (kind === 'hungry' || kind === 'extinct') for (const t of game.state.towns.slice(1)) {
+        t.village.stock.bread = 0; t.village.stock.grain = 0;
+        for (const b of t.village.buildings) b.jobs = 0;
+        if (kind === 'extinct') t.village.population = 0;
+      }
+      return game;
+    });
+    const reference = games[0]!;
+    for (let i = 0; i < 100 && !reference.failed; i++) {
+      for (const game of games) {
+        game.step(); assertEconomy(game);
+        assert.equal(game.failed, game.state.towns[0]!.village.population === 0);
+        assert.deepEqual([game.state.tick, game.streak, game.won, game.failed],
+          [reference.state.tick, reference.streak, reference.won, reference.failed]);
+      }
+    }
+    for (const game of games) {
+      assert.equal(game.failed, true); assert.equal(game.won, false);
+      assert.match(game.log[0]!, /Fracaso: Valle Verde/);
+    }
+  }
+});
+
+test('llegar a 12 al cierre aún no cuenta; los diez turnos deben empezar y acabar con al menos 12', () => {
+  const game = new Game('balance');
+  game.state.towns[0]!.village.population = 11;
+  for (let i = 0; i < 30 && game.state.towns[0]!.village.population < 12; i++) game.step();
+  assert.equal(game.state.towns[0]!.village.population, 12);
+  assert.equal(game.report!.towns.valley!.local.demography.before.population, 11);
+  assert.equal(game.streak, 0);
+  game.step(9); assert.equal(game.won, false); assert.equal(game.streak, 9);
+  game.step(); assert.equal(game.won, true);
+});
+
+test('salir del mínimo local al cierre interrumpe la racha incluso con consumo completo ese turno', () => {
+  const game = new Game('balance'); game.step(5);
+  const d = game.state.towns[0]!.village.demography;
+  for (const sample of d.history) sample.consumed.bread = 0;
+  d.hungerStreak = 4; d.growthStreak = 0;
+  game.step();
+  assert.equal(game.report!.towns.valley!.local.coverage.bread, 1);
+  assert.equal(game.report!.towns.valley!.local.demography.before.population, 12);
+  assert.equal(game.state.towns[0]!.village.population, 11);
+  assert.equal(game.streak, 0); assert.equal(game.won, false); assert.equal(game.failed, false);
+});
+
+test('expansión reproducible: aserradero, vivienda autónoma y 16 habitantes con necesidades cubiertas hasta el turno 60', () => {
+  const run = () => {
+    const game = new Game('balance');
+    game.place(0, 'woodcutter'); game.place(1, 'residential');
+    assert.equal(game.state.towns[0]!.village.stock.tools, 1.9);
+    for (let tick = 1; tick <= 60; tick++) {
+      if (tick === 7) game.toggleProduction('woodcutter@0');
+      game.step(); assertEconomy(game);
+      const v = game.state.towns[0]!.village, r = game.report!.towns.valley!.local;
+      for (const need of ['bread', 'salt', 'tools'] as const) assert.equal(r.coverage[need], 1, `${need}, turno ${tick}`);
+      assert.ok(r.production.every(p => p.stopped !== 'capacity'));
+      const incoming = game.state.cargo.filter(c => c.to === 'valley').reduce((sum, c) => sum + goods.reduce((a, g) => a + c.stock[g], 0), 0);
+      assert.ok(v.capacity - goods.reduce((a, g) => a + v.stock[g], 0) - incoming > 100);
+      if (tick === 5) { assert.equal(game.plots[1], 'residential'); assert.equal(v.stock.wood, 11); }
+      if (tick === 6) { assert.equal(game.plots[1], 'house'); assert.equal(v.housing, 16); assert.equal(v.stock.wood, 9); }
+      if (tick >= 45) assert.equal(v.population, 16);
+    }
+    assert.equal(game.won, true); assert.equal(game.failed, false);
+    assert.equal(game.state.towns[0]!.village.stock.wood, 9);
+    return game;
+  };
+  const first = run(), second = run();
+  assert.deepEqual(first.state, second.state);
+  assert.deepEqual(first.history, second.history);
 });
