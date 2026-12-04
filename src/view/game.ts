@@ -2,6 +2,8 @@ import { advanceRegion, createRegion, validateRegion, performFriendlyAction, typ
 import { goods, type Good } from '../sim/engine.js';
 import { normalize } from '../sim/population.js';
 import { construct, construction, demolish, initialPlots, type Tool } from './settlement.js';
+import { evaluateMilestones, initialMilestones } from './milestones.js';
+import { parseSnapshot, type Snapshot } from './persistence.js';
 
 export type Scenario = 'scarcity' | 'balance' | 'hunger' | 'blockade';
 const goodNames: Record<Good, string> = { grain: 'Grano', bread: 'Pan', wood: 'Madera', iron: 'Hierro', tools: 'Herramientas', salt: 'Sal' };
@@ -34,8 +36,32 @@ export class Game {
   log: string[] = [];
   history: HistoryEntry[] = [];
   plots = initialPlots();
+  milestones = initialMilestones();
   private pausedJobs = new Map<string, number>();
   constructor(public scenario: Scenario = 'scarcity') { this.reset(scenario); }
+  serialize(): string {
+    const snapshot: Snapshot = { version: 1, scenario: this.scenario, state: this.state, report: this.report ?? null,
+      plots: this.plots, speed: this.speed, streak: this.streak, won: this.won, failed: this.failed,
+      log: this.log, history: this.history, pausedJobs: [...this.pausedJobs], milestones: this.milestones,
+      lastFriendlyAction: this.lastFriendlyAction ?? null };
+    return JSON.stringify(snapshot, null, 2);
+  }
+  loadSnapshot(raw: string): void {
+    const s = parseSnapshot(raw);
+    this.scenario = s.scenario; this.state = s.state; this.report = s.report ?? undefined;
+    this.plots = s.plots; this.speed = s.speed; this.streak = s.streak; this.won = s.won; this.failed = s.failed;
+    this.log = s.log; this.history = s.history; this.pausedJobs = new Map(s.pausedJobs); this.milestones = s.milestones;
+    this.lastFriendlyAction = s.lastFriendlyAction ?? undefined;
+    this.playing = false;
+    this.note('Partida cargada. El reloj está pausado.');
+  }
+  milestoneProgress() { return evaluateMilestones(this); }
+  private recordMilestones() {
+    for (const m of this.milestoneProgress()) if (m.completedAt === null && m.progress >= 1) {
+      this.milestones[m.id] = this.state.tick;
+      this.note(`Hito de Valle Verde: ${m.name}.`);
+    }
+  }
   reset(scenario: Scenario = this.scenario) {
     this.scenario = scenario;
     this.state = createRegion();
@@ -63,6 +89,7 @@ export class Game {
     this.lastFriendlyAction = undefined;
     this.report = undefined; this.playing = false; this.streak = 0; this.won = false; this.failed = false;
     this.history = [];
+    this.milestones = initialMilestones();
     this.log = [`Partida pausada. ${scenarios[scenario].hint}`];
   }
   note(message: string) { this.log.unshift(`Turno ${this.state.tick}: ${message}`); this.log.length = Math.min(this.log.length, 24); }
@@ -217,6 +244,7 @@ export class Game {
         this.note(`Valle Verde: población ${r.demography.before.population} → ${valley.village.population}.`);
       if (!this.won && this.streak >= 10) { this.won = true; this.note('Objetivo conseguido: 10 turnos de pan al 100 % para al menos 12 habitantes de Valle Verde.'); }
       if (valley.village.population === 0) { this.failed = true; this.playing = false; this.note('Fracaso: Valle Verde se ha quedado sin habitantes. Reinicia para volver a intentarlo.'); }
+      this.recordMilestones();
     }
   }
 }

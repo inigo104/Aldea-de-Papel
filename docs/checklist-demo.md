@@ -19,11 +19,11 @@ El jugador no construye allí ni edita sus puestos o políticas; solo influye de
 forma menor e indirecta mediante comercio estable y acciones amistosas acotadas,
 con costes reales y efectos claros.
 
-Este es el rumbo confirmado, todavía pendiente de implementar en las entregas
-7–10 del [diseño y plan](diseno-y-plan.md). El prototipo verificado en las entregas
-1–6 aún usa un objetivo regional y fracaso si cualquier pueblo se vacía; sus
-verificaciones históricas se conservan a continuación sin atribuirles el enfoque
-nuevo. La validación externa y el balance prolongado siguen pendientes.
+Este rumbo está implementado en las entregas 7–10 del
+[diseño y plan](diseno-y-plan.md), con [balance y QA técnico registrados](qa-entrega-10.md).
+Las verificaciones de 1–6 se conservan como historial del prototipo regional.
+La validación con una persona humana externa sigue pendiente; los límites de
+balance observados no permiten garantizar estabilidad de cualquier expansión.
 
 ## Entregas pequeñas, en orden
 
@@ -87,48 +87,50 @@ nuevo. La validación externa y el balance prolongado siguen pendientes.
      cuatro escenarios; variar el estado vecino no cambia el resultado local.
      QA de jerarquía visual, teclado y móvil; documentar balance de una expansión.
 8. **Vecinos autosuficientes con lógica propia** — depende de 7.
-   - [ ] 8a: ajustar producción alimentaria, trabajo y capacidad de Puerto Blanco
+   - [x] 8a: ajustar producción alimentaria, trabajo y capacidad de Puerto Blanco
      y Pico Gris para sobrevivir sin comercio; las reservas solo cubren el arranque.
-   - [ ] Comparar el mismo inicio con/sin comercio durante 1.000 ticks: cobertura
+   - [x] Comparar el mismo inicio con/sin comercio durante 1.000 ticks: cobertura
      alimentaria completa, sin hambre ni pérdida de población por falta de pan;
      medir flujo final para descartar supervivencia por agotamiento de reservas.
-   - [ ] 8b: IA determinista acotada para prioridades/puestos y reservas propias;
+   - [x] 8b: IA determinista acotada para prioridades/puestos y reservas propias;
      proteger alimento y evitar que excedentes bloqueen su cadena alimentaria.
-   - [ ] Inspector de decisiones: motivo, ajustes, coste y bloqueo; sin controles
+   - [x] Inspector de decisiones: motivo, ajustes, coste y bloqueo; sin controles
      directos del jugador sobre trabajo, construcción o políticas vecinas.
-   - [ ] 8c: crecimiento y ampliación autónomos cuando prosperan, con materiales,
+   - [x] 8c: crecimiento y ampliación autónomos cuando prosperan, con materiales,
      suelo y capacidad alimentaria para la población futura; límites de cadencia.
    - Verificación: repetición idéntica desde el mismo estado; 1.000 ticks sin
      comercio y con comercio, también después de una ampliación vecina; costes,
      capacidad, población y moneda conservan sus invariantes. Comprobar en QA
      una decisión explicada y una expansión bloqueada por una causa real.
 9. **Relación, amistad e influencia indirecta** — depende de 8.
-   - [ ] 9a: indicador de relación por vecino, alimentado por comercio estable
+   - [x] 9a: indicador de relación por vecino, alimentado por comercio estable
      efectivo con ventana y aportación limitada; explicar cada variación.
-   - [ ] 9b: incorporar una acción amistosa acotada (gesto, envío/favor puntual
+   - [x] 9b: incorporar una acción amistosa acotada (gesto, envío/favor puntual
      o acuerdo preferente), con coste real, efecto, duración y espera visibles.
-   - [ ] Respetar inventarios, tesorerías, transporte y capacidad; impedir sumar
+   - [x] Respetar inventarios, tesorerías, transporte y capacidad; impedir sumar
      relación ilimitada mediante repetición gratuita o envíos mínimos.
-   - [ ] 9c: elegir bonificaciones limitadas por crecimiento y afinidad: excedente
+   - [x] 9c: elegir bonificaciones limitadas por crecimiento y afinidad: excedente
      de especialidad, demanda solvente, capacidad o condiciones comerciales;
      mostrar su causa y magnitud sin convertirlas en metas obligatorias.
-   - [ ] Mantener influencia menor e indirecta: sin órdenes de construcción,
+   - [x] Mantener influencia menor e indirecta: sin órdenes de construcción,
      puestos o políticas al vecino; sin penalización de subsistencia por ignorarlo.
    - Verificación: comparar comerciar, no intervenir y realizar una acción;
      costes/efectos trazables, repetición limitada, invariantes conservados y
      ninguna bonificación necesaria para la victoria local. QA de confirmación
      del coste y lectura de relación/ventajas desde la interfaz.
 10. **Profundidad y partidas largas en Valle Verde** — depende de 9.
-    - [ ] 10a: hitos urbanos/económicos locales (población sostenida, vivienda,
+    - [x] 10a: hitos urbanos/económicos locales (población sostenida, vivienda,
       cadenas ampliadas y solvencia), con condiciones y progreso explícitos.
-    - [ ] 10b: guardado local y exportación/importación de partida con versión
+    - [x] 10b: guardado local y exportación/importación de partida con versión
       de formato, validación y recuperación ante datos inválidos sin perder la
       partida vigente; conservar reloj, órdenes, decisiones vecinas y relación.
-    - [ ] Verificar continuidad: guardar/cargar y avanzar produce el mismo
+    - [x] Verificar continuidad: guardar/cargar y avanzar produce el mismo
       estado que una ejecución sin interrupción desde el mismo punto.
-    - [ ] 10c: balance prolongado de expansión local y bonificaciones vecinas
+    - [x] 10c: balance prolongado de expansión local y bonificaciones vecinas
       con/sin comercio; revisar al menos 1.000 ticks por escenario y registrar
       población, reservas, caja, saturación e hitos, también en el tramo final.
+    - [x] QA técnico en Chromium del build `dist/`: guardado, restauración,
+      exportación/importación, reinicio, teclado y 320/390 px sin desbordamiento.
     - [ ] Una persona externa completa observar → decidir → comprobar en Valle
       Verde, explica una decisión vecina y reconoce que no tiene que rescatarla.
     - Verificación: QA de partida completa, guardado/restauración, exportación e
@@ -142,7 +144,8 @@ La mayoría del desarrollo, QA y revisiones se delegará en subagentes de Sol
 (GPT 6.1 Sol, esfuerzo medio por defecto), paralelizando solo tareas independientes.
 Cada encargo debe indicar alcance, criterios de aceptación y evidencia esperada.
 Las entregas 1–6 y sus verificaciones siguientes son el historial del prototipo;
-las casillas nuevas permanecen pendientes hasta contar con evidencia propia.
+las casillas de 8–10 se apoyan en la evidencia específica enlazada al final.
+Las dos pruebas con una persona externa permanecen pendientes.
 
 ## Verificación de la primera entrega
 
@@ -248,3 +251,51 @@ las casillas nuevas permanecen pendientes hasta contar con evidencia propia.
   turno 63; balance largo queda para la entrega 10).
 - TypeScript, 89 pruebas y build en verde. QA interactivo en navegador (teclado
   y 320/390 px) se consolidará junto al cierre de las entregas siguientes.
+
+## Verificación de la octava entrega (Autonomía vecina)
+
+- [Balance y QA de entrega 10](qa-entrega-10.md): 20 ramas de 1.000 ticks desde
+  los cuatro escenarios, con/sin rutas y con expansión local. Ambos socios
+  cubren pan en todos los ticks, sin hambre ni emigración alimentaria.
+- Sin rutas, cada socio produce y consume 3.000 panes en los últimos 250 ticks;
+  mantiene 12 habitantes. Con comercio alcanza 20 habitantes y cuatro proyectos,
+  pagando por socio 16 madera + 0,8 herramientas con cadencia mínima de 50 ticks.
+- Inspector probado en Chromium: ajuste, motivo, coste y expansión frenada por
+  bienestar insuficiente, sin controles vecinales. Determinismo, invariantes y
+  supervivencia durante 1.000 ticks posteriores a una ampliación cubiertos por
+  las pruebas ejecutadas. Sin comercio no se cubren todos los bienes de prosperidad.
+
+## Verificación de la novena entrega (Relación e influencia)
+
+- [Evidencia de relación, acciones y bonificaciones](qa-entrega-10.md): comparación
+  entre no intervenir, comerciar y ampliar con acciones; ventajas finales de
+  hasta 10 % de descuento y +4 unidades por sentido y turno, conservando 300 monedas.
+- Chromium: confirmar/cancelar en dos pasos, costes de 6 panes y 12 monedas,
+  transporte real, espera y rechazo por ruta ocupada sin pérdida de recursos;
+  cero diálogos nativos. Sin órdenes de trabajo o construcción sobre el socio.
+- Las pruebas verifican ventana de comercio significativo, repetición limitada,
+  microcomercio, capacidad y descuentos. La variante local sin rutas con trabajo
+  2/2 mantiene 12 habitantes y pan al 100 % hasta 1.000 sin acciones ni ventajas.
+
+## Verificación de la décima entrega (Partidas largas)
+
+- [Cifras, método, SHA-256 y recorrido en Chromium](qa-entrega-10.md).
+  TypeScript, 135 pruebas y build correctos; cero errores JS/consola/HTTP y
+  anchuras 320, 390 y 1440 px sin desbordamiento horizontal de página.
+- Hitos locales: suministro 10, solvencia 15, barrio 25 y ciudad 45 en las ramas
+  ampliadas con comercio. Cadena ampliada requiere dos talleres: queda pendiente
+  en esa matriz y su condición está verificada por las pruebas.
+- Guardado manual de navegador persiste tras recarga; reiniciar/cargar y avanzar
+  cinco turnos da estado idéntico al continuo, salvo nota del cuaderno. Exportación
+  v1 descargada e importación válida por texto/archivo; JSON inválido conserva partida.
+  Tras las revisiones finales de Sol 6.1 se endureció `persistence.ts` y `main.ts`
+  (IDs de producción, 300 monedas, recetas canónicas, mínimos de hitos y racha
+  con historial truncado), verificados con 136/136 pruebas y build en verde.
+- Balance largo ejecutado en los cuatro escenarios: ampliación con comercio
+  mantiene 16 habitantes y pan al 100 %, pero sal/herramientas bajan a 92,7–92,9 %
+  en los últimos 250 ticks y la caja local termina cerca de 5–7 monedas. Sin rutas,
+  mantener 4/4 puestos satura almacén y causa derrota; reducir a 2/2 evita hambre,
+  mantiene 12 habitantes y frena el crecimiento al agotar bienes de prosperidad.
+- 10c queda verificado en balance y QA técnico, con esos límites documentados.
+  **La prueba de una persona humana externa de las entregas 6 y 10 sigue pendiente**;
+  la demo no se declara terminada por el QA de agentes.

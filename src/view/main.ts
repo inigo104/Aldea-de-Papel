@@ -2,6 +2,7 @@ import { goods, type Good, type Stock } from '../sim/engine.js';
 import { getRelationBonuses, RELATION_LABELS, RELATION_RULES, type FriendlyActionKind, type Failure, type Town, type TownReport } from '../sim/region.js';
 import { Game, scenarios, type Scenario } from './game.js';
 import { canDemolishPlot, construction, type Tool } from './settlement.js';
+import { parseSnapshot, SAVE_KEY } from './persistence.js';
 import './styles.css';
 
 const game = new Game();
@@ -14,7 +15,10 @@ let friendlyMessage = '';
 let friendlyError = false;
 const names: Record<Good, string> = { grain: 'Grano', bread: 'Pan', wood: 'Madera', iron: 'Hierro', tools: 'Herramientas', salt: 'Sal' };
 const buildings: Record<string, string> = { farm: 'Granja', bakery: 'Panadería', mine: 'Mina', woodcutter: 'Aserradero', smith: 'Herrería', saltworks: 'Salinas' };
-const buildingName = (id: string) => buildings[id.split('@')[0]!] ?? id;
+const buildingName = (id: string) => {
+  const kind = id.split('@')[0]!;
+  return Object.hasOwn(buildings, kind) ? buildings[kind]! : id;
+};
 const failures: Record<Failure, string> = { disabled: 'Comercio detenido', 'no-route': 'Sin ruta', 'no-seller': 'Sin vendedor con excedentes', reserve: 'El vendedor conserva sus reservas', price: 'Precio fuera del límite', money: 'Tesorería insuficiente', route: 'Ruta llena', space: 'Almacén lleno o reservado', extinct: 'Pueblo sin habitantes' };
 const reasons: Record<string, string> = { extinct: 'Sin habitantes', 'warming-up': 'Reuniendo datos de consumo', hunger: 'Escasez de pan sostenida', emigration: 'Emigración por hambre', needs: 'Faltan sal o herramientas', housing: 'Viviendas completas', growing: 'Preparando crecimiento', growth: 'Nuevo habitante' };
 const stopped = { workers: 'Faltan trabajadores', inputs: 'Faltan materias primas', capacity: 'Almacén sin espacio' };
@@ -71,7 +75,9 @@ const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<header><p class="eyebrow">Tu ciudad y sus oportunidades</p><h1>Aldea de papel</h1><p>Valle Verde es tu ciudad. Sostén a sus habitantes, diseña su crecimiento y consulta a sus socios externos.</p></header>
 <main><section class="toolbar" aria-label="Reloj y escenario"><label>Escenario <select id="scenario">${Object.entries(scenarios).map(([id, s]) => `<option value="${id}">${s.name}</option>`).join('')}</select></label><button id="play">Jugar</button><button id="one">+1 turno</button><button id="five">+5 turnos</button><label>Velocidad <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button id="reset">Reiniciar</button><strong id="clock"></strong></section>
 <p id="error" role="alert"></p><section class="objective"><h2 id="scenario-name"></h2><p id="scenario-summary"></p><p id="scenario-objective"></p><p id="scenario-failure" class="small"></p><p id="scenario-hint" class="hint"></p><p id="goal" role="status"></p><progress id="progress" max="10" value="0" aria-label="Progreso del objetivo de suministro"></progress></section>
+<section class="save-game" aria-labelledby="save-title"><h2 id="save-title">Guardar y cargar partida</h2><p class="small">Guarda en este navegador o conserva un archivo JSON. Al cargar, el reloj queda pausado y los formularios muestran las políticas guardadas.</p><div class="save-actions"><button id="save-local" type="button">Guardar en navegador</button><button id="load-local" type="button" disabled>Cargar guardado</button><button id="export-json" type="button">Exportar JSON</button></div><p id="local-save-status" class="small"></p><label for="import-file">Importar archivo JSON</label><input id="import-file" type="file" accept="application/json,.json"><details><summary>Ver, copiar o pegar JSON</summary><label for="snapshot-json">JSON de la partida</label><textarea id="snapshot-json" rows="6" spellcheck="false"></textarea><button id="import-json" type="button">Importar texto JSON</button></details><p id="save-status" role="status"></p><p id="save-error" role="alert"></p></section>
 <section class="city-state" aria-labelledby="city-title"><p class="eyebrow">Tu ciudad</p><h2 id="city-title">Valle Verde · estado y necesidades</h2><div id="city-stats" class="stats"></div><p id="city-needs"></p><p id="city-storage" role="status"></p></section>
+<section class="milestones" aria-labelledby="milestones-title"><h2 id="milestones-title">Hitos de Valle Verde</h2><p class="small">Se comprueban al cerrar cada turno y conservan el primer turno de logro. Solo cuenta tu ciudad.</p><div id="milestones"></div></section>
 <section class="guide"><h2>Tu plan, una aldea que cobra vida</h2><p><b>Tú decides</b> dónde construir y dónde reservar espacio para vivir. <b>La aldea se encarga</b> de repartir el trabajo, producir, comerciar y atraer habitantes si cubres sus necesidades.</p><ol><li>Alimenta Valle Verde: la granja produce grano y la panadería lo convierte en pan.</li><li>Construye un aserradero para reunir madera. La construcción consume madera y herramientas del almacén.</li><li>Reserva un solar residencial. Con bienestar durante 5 turnos y 4 de madera + 0,2 herramientas aparece una vivienda (+4 plazas); llega un habitante cada 10 turnos de necesidades cubiertas.</li></ol><p>Ruta de expansión en Equilibrio: construye un aserradero y reserva un solar; al cerrar el turno 6 ya tendrás vivienda y 9 de madera. Pausa entonces el aserradero para evitar excedentes: puedes llegar a 16 habitantes en el turno 45. La cadena base produce hasta 24 panes por turno. Las reservas iniciales de 4,8 sal y 2,4 herramientas dan margen para construir y crecer; el crecimiento aumenta también el consumo de sal y herramientas. Antes de ampliar de nuevo, asegura esas importaciones: las reservas se agotan.</p><p class="small">Un turno resuelve producción → consumo → población → comercio. Las cargas viajan durante un turno. «Turnos automáticos» repite estos mismos pasos.</p></section>
 <section class="settlement"><h2>Diseña Valle Verde</h2><p>Elige una acción y después un solar. La ubicación define el aspecto de la aldea; en esta versión las distancias no afectan a la producción.</p><div id="build-tools" class="build-tools" role="group" aria-label="Acción sobre el plano"><button type="button" data-tool="residential" aria-pressed="true">Reservar solar residencial<small>Gratis · vivienda autónoma</small></button>${(['woodcutter', 'farm', 'bakery', 'warehouse'] as const).map(kind => `<button type="button" data-tool="${kind}" aria-pressed="false">${construction[kind].name}<small>${fmt(construction[kind].wood)} madera + ${fmt(construction[kind].tools)} herramientas</small><small>${construction[kind].effect}</small></button>`).join('')}<button type="button" data-tool="clear" aria-pressed="false">Retirar reserva<small>Gratis · solo reservas sin construir</small></button><button type="button" data-tool="demolish" class="danger" aria-pressed="false">Demoler edificio<small>Sin devolución de materiales</small></button></div><p id="build-effect" class="small"></p><p id="plot-error" role="alert"></p><div id="plots" class="plots" role="group" aria-label="Solares de Valle Verde, 5 columnas y 4 filas"></div><div id="workshops"></div><p id="housing-status" role="status"></p><p class="small">Cada vivienda automática cuesta 4 de madera y 0,2 de herramientas y añade 4 plazas. Se construye como máximo una por turno cuando queda una plaza libre o ninguna y las necesidades están cubiertas durante los últimos 5 turnos. Los edificios que colocas están listos para el próximo turno. Pausa para editar el plano. Demoler no devuelve materiales: se protegen las viviendas ocupadas y la capacidad del almacén comprometida con stock o cargas en tránsito. La granja y panadería base se detienen poniendo sus puestos a 0.</p></section>
 <section class="turn-summary"><h2>Qué ha pasado este turno</h2><p id="turn-summary" role="status"></p></section>
@@ -155,6 +161,7 @@ function render() {
   const free = local.capacity - stock - incoming;
   el('city-stats').innerHTML = `<p>Habitantes / plazas<strong>${local.population} / ${local.housing}</strong></p><p>Pan en almacén<strong>${fmt(local.stock.bread)} · demanda ${local.population}/turno</strong></p><p>Tesorería<strong>${fmt(valley.cash)} monedas</strong></p><p>Materiales de construcción<strong>${fmt(local.stock.wood)} madera · ${fmt(local.stock.tools)} herramientas</strong></p>`;
   el('city-needs').textContent = `Necesidades del último turno: pan ${pct(localReport?.coverage.bread)} · sal ${pct(localReport?.coverage.salt)} · herramientas ${pct(localReport?.coverage.tools)}. Plazas libres: ${Math.max(0, local.housing - local.population)}.`;
+  el('milestones').innerHTML = game.milestoneProgress().map(m => `<article class="milestone${m.completedAt !== null ? ' achieved' : ''}"><h3>${m.name}</h3><p>${m.condition}</p><progress max="1" value="${m.completedAt !== null ? 1 : m.progress}" aria-label="Progreso de ${m.name}"></progress><p class="small">${esc(m.detail)}</p><strong>${m.completedAt !== null ? `Alcanzado · turno ${m.completedAt}` : `Pendiente · ${Math.floor(m.progress * 100)} %`}</strong></article>`).join('');
   el('city-storage').textContent = `Almacén: ${fmt(stock)} / ${fmt(local.capacity)}. Reservado a llegadas: ${fmt(incoming)}. Espacio libre real: ${fmt(free)}. ${free < 30 || localReport?.production.some(p => p.stopped === 'capacity') ? 'Aviso: los excedentes amenazan la cadena de pan. Pausa talleres o amplía el almacén (+100; 8 madera y 0,4 herramientas).' : 'Pausa el aserradero cuando tengas madera suficiente; acumular excedentes ocupa espacio compartido con el pan.'}`;
   const tool = selectedTool;
   el('build-effect').textContent = tool === 'residential' ? 'Reserva gratis. La vivienda automática cuesta 4 madera + 0,2 herramientas y añade 4 plazas; requiere 5 turnos de bienestar y una plaza libre o ninguna.' : tool === 'clear' ? 'Libera un solar reservado que todavía no tenga vivienda.' : tool === 'demolish' ? 'Demolición irreversible: no devuelve materiales. Pulsa un edificio para demolerlo o ver qué lo protege (viviendas ocupadas, edificios base o capacidad de almacén comprometida con stock y cargas en tránsito).' : `${construction[tool].effect}. El trabajo se asigna automáticamente; construir no crea trabajadores.`;
@@ -298,6 +305,66 @@ el('inspector').addEventListener('click', event => {
 });
 el('towns').addEventListener('click', event => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-town]'); if (button) { selected = button.dataset.town!; pendingFriendly = undefined; friendlyMessage = ''; friendlyError = false; render(); el('towns').querySelector<HTMLButtonElement>(`[data-town="${selected}"]`)?.focus(); } });
 let elapsed = 0;
+function refreshLocalSave() {
+  const load = el<HTMLButtonElement>('load-local');
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    load.disabled = raw === null;
+    if (raw === null) el('local-save-status').textContent = 'Todavía no hay una partida guardada en este navegador.';
+    else {
+      try { el('local-save-status').textContent = `Guardado disponible · turno ${parseSnapshot(raw).state.tick}.`; }
+      catch { el('local-save-status').textContent = 'Hay un guardado ilegible. Puedes intentar cargarlo o sustituirlo guardando la partida actual.'; }
+    }
+  } catch {
+    load.disabled = true;
+    el('local-save-status').textContent = 'El almacenamiento del navegador no está disponible. Puedes exportar e importar JSON.';
+  }
+}
+function restore(raw: string) {
+  game.loadSnapshot(raw);
+  elapsed = 0; selected = 'valley'; pendingFriendly = undefined; friendlyMessage = ''; friendlyError = false;
+  el<HTMLSelectElement>('scenario').value = game.scenario;
+  el<HTMLSelectElement>('speed').value = String(game.speed);
+  syncFields();
+  for (const id of ['error', 'plot-error', 'policy-status', 'trade-status']) el(id).textContent = '';
+  el('save-status').textContent = `Partida cargada · turno ${game.state.tick}. Reloj pausado.`;
+}
+// Persistence failures must not pause or otherwise change the current game.
+function saveAction(action: () => void) {
+  el('save-status').textContent = ''; el('save-error').textContent = '';
+  try { action(); } catch (error) { el('save-error').textContent = error instanceof Error ? error.message : 'No se pudo completar la operación. La partida actual se conserva.'; }
+  refreshLocalSave(); render();
+}
+el('save-local').onclick = () => saveAction(() => {
+  try { localStorage.setItem(SAVE_KEY, game.serialize()); }
+  catch { throw new Error('No se pudo guardar en el navegador (acceso bloqueado o cuota agotada). Exporta el JSON para conservar tu partida.'); }
+  el('save-status').textContent = `Guardado en navegador · turno ${game.state.tick} · ${new Date().toLocaleString('es')}.`;
+});
+el('load-local').onclick = () => saveAction(() => {
+  let raw: string | null;
+  try { raw = localStorage.getItem(SAVE_KEY); }
+  catch { throw new Error('No se pudo acceder al guardado del navegador. La partida actual se conserva.'); }
+  if (raw === null) throw new Error('No hay una partida guardada en este navegador.');
+  restore(raw);
+});
+el('export-json').onclick = () => saveAction(() => {
+  const raw = game.serialize();
+  el<HTMLTextAreaElement>('snapshot-json').value = raw;
+  const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = `valle-verde-${game.scenario}-turno-${game.state.tick}.json`;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  el('save-status').textContent = `JSON exportado · turno ${game.state.tick}. También puedes verlo y copiarlo en el campo JSON.`;
+});
+el('import-json').onclick = () => saveAction(() => restore(el<HTMLTextAreaElement>('snapshot-json').value));
+el<HTMLInputElement>('import-file').onchange = async () => {
+  const input = el<HTMLInputElement>('import-file'), file = input.files?.[0];
+  if (!file) return;
+  try { const raw = await file.text(); saveAction(() => restore(raw)); }
+  catch { saveAction(() => { throw new Error('No se pudo leer el archivo JSON. La partida actual se conserva.'); }); }
+  input.value = '';
+};
 el('play').onclick = () => act(() => { game.playing = !game.playing; pendingFriendly = undefined; elapsed = 0; });
 el('one').onclick = () => act(() => game.step());
 el('five').onclick = () => act(() => game.step(5));
@@ -306,4 +373,4 @@ function reset() { act(() => { game.reset(el<HTMLSelectElement>('scenario').valu
 el('reset').onclick = reset;
 el('scenario').onchange = reset;
 setInterval(() => { if (game.playing) { elapsed += 100; if (elapsed >= 1000 / game.speed) { elapsed -= 1000 / game.speed; act(() => game.step()); } } }, 100);
-syncFields(); render();
+syncFields(); refreshLocalSave(); render();
