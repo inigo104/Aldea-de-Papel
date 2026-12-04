@@ -444,8 +444,12 @@ test('crisis de hambre provoca hambre y emigración; decisiones de trabajo y res
   assertEconomy(game);
   const initial = structuredClone(game.state);
   for (let i = 0; i < 10; i++) { game.step(); assertEconomy(game); }
-  assert.ok(game.state.towns.every(t => t.village.population < 12));
-  assert.ok(game.state.towns.every(t => game.report!.towns[t.id]!.local.coverage.bread! < 1));
+  assert.ok(game.state.towns[0]!.village.population < 12);
+  assert.ok(game.report!.towns.valley!.local.coverage.bread! < 1);
+  for (const t of game.state.towns.slice(1)) {
+    assert.ok(t.village.population >= initial.towns.find(before => before.id === t.id)!.village.population);
+    assert.equal(game.report!.towns[t.id]!.local.coverage.bread, 1);
+  }
   const before = structuredClone(game.state);
   game.applyWorkPolicies(game.workPolicies().map(b => ({ ...b, jobs: 4, priority: b.id === 'farm' ? 5 : 4 })));
   const p = game.tradePolicies(); p.breadReserveTicks = 2; game.applyTradePolicies(p);
@@ -542,6 +546,10 @@ test('en los cuatro escenarios, hambre o extinción vecina y no comerciar nunca 
       g.apply({ ...g.controls(), farmJobs: 4, bakeryJobs: 4 });
       if (kind === 'no-trade') g.state.routes = [];
       else for (const t of g.state.towns.filter(t => t.id !== 'valley')) {
+        if (kind === 'hungry') {
+          t.autonomous = false;
+          if (t.autonomy) { t.autonomy.jobLimits.farm = 0; t.autonomy.jobLimits.bakery = 0; }
+        }
         t.village.stock.bread = 0;
         t.village.stock.grain = 0;
         for (const b of t.village.buildings) b.jobs = 0;
@@ -645,4 +653,57 @@ test('expansión reproducible: aserradero, vivienda autónoma y 16 habitantes co
   const first = run(), second = run();
   assert.deepEqual(first.state, second.state);
   assert.deepEqual(first.history, second.history);
+});
+
+
+test('una partida normal explica decisiones y bloqueos de expansión de cada socio', () => {
+  const game = new Game('balance');
+  const decisions = new Set<string>(), blocks = new Set<string>();
+  for (let tick = 1; tick <= 80; tick++) {
+    game.step();
+    for (const id of ['port', 'peak']) {
+      const autonomy = game.report!.towns[id]!.autonomy;
+      assert.ok(autonomy, `${id}, turno ${tick}`);
+      assert.ok(autonomy.actions.length || autonomy.blocked);
+      for (const action of autonomy.actions) {
+        assert.ok(action.message.trim()); assert.ok(action.reason.trim());
+        if (action.kind !== 'steady') decisions.add(id);
+      }
+      if (autonomy.blocked) blocks.add(id);
+      for (const good of goods) {
+        assert.equal(autonomy.spent[good], autonomy.actions.reduce((sum, action) => sum + (action.cost?.[good] ?? 0), 0));
+      }
+    }
+  }
+  assert.deepEqual([...decisions].sort(), ['peak', 'port']);
+  assert.deepEqual([...blocks].sort(), ['peak', 'port']);
+});
+
+test('todos los controles de Game editan solo Valle Verde en los cuatro escenarios', () => {
+  for (const scenario of ['scarcity', 'balance', 'hunger', 'blockade'] as const) {
+    const game = new Game(scenario);
+    const neighbors = structuredClone(game.state.towns.filter(t => t.id !== 'valley'));
+    const unchanged = () => assert.deepEqual(game.state.towns.filter(t => t.id !== 'valley'), neighbors, scenario);
+    game.apply({ ...game.controls(), farmJobs: 4, bakeryJobs: 4 }); unchanged();
+    game.applyWorkPolicies(game.workPolicies().map(b => ({ ...b, priority: 8 }))); unchanged();
+    const trade = game.tradePolicies(); trade.breadReserveTicks = 2;
+    game.applyTradePolicies(trade); unchanged();
+    game.place(0, 'residential'); unchanged();
+    game.place(0, 'clear'); unchanged();
+    game.place(0, 'woodcutter'); unchanged();
+    game.toggleProduction('woodcutter@0'); unchanged();
+    game.toggleProduction('woodcutter@0'); unchanged();
+    game.place(0, 'demolish'); unchanged();
+    for (const town of neighbors) {
+      for (const building of town.village.buildings) {
+        assert.throws(() => game.toggleProduction(`${town.id}/${building.id}`)); unchanged();
+        assert.throws(() => game.applyWorkPolicies(game.workPolicies().map((b, i) => i ? b : { ...b, id: `${town.id}/${building.id}` }))); unchanged();
+      }
+      for (const building of town.village.buildings.filter(b => !game.workPolicies().some(local => local.id === b.id))) {
+        assert.throws(() => game.toggleProduction(building.id)); unchanged();
+        assert.throws(() => game.applyWorkPolicies([...game.workPolicies(), building])); unchanged();
+      }
+    }
+    validateRegion(game.state);
+  }
 });
