@@ -1,5 +1,5 @@
 import { goods, type Good, type Stock } from '../sim/engine.js';
-import type { Failure, Town, TownReport } from '../sim/region.js';
+import { getRelationBonuses, RELATION_LABELS, RELATION_RULES, type FriendlyActionKind, type Failure, type Town, type TownReport } from '../sim/region.js';
 import { Game, scenarios, type Scenario } from './game.js';
 import { canDemolishPlot, construction, type Tool } from './settlement.js';
 import './styles.css';
@@ -9,6 +9,9 @@ let selected = 'valley';
 let inspectorTown = selected;
 let selectedTool: Tool = 'residential';
 let workSignature = '';
+let pendingFriendly: FriendlyActionKind | undefined;
+let friendlyMessage = '';
+let friendlyError = false;
 const names: Record<Good, string> = { grain: 'Grano', bread: 'Pan', wood: 'Madera', iron: 'Hierro', tools: 'Herramientas', salt: 'Sal' };
 const buildings: Record<string, string> = { farm: 'Granja', bakery: 'Panadería', mine: 'Mina', woodcutter: 'Aserradero', smith: 'Herrería', saltworks: 'Salinas' };
 const buildingName = (id: string) => buildings[id.split('@')[0]!] ?? id;
@@ -21,6 +24,39 @@ const pct = (n: number | undefined) => n === undefined ? (game.report ? 'No apli
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const materials = (stock: Partial<Stock>) => goods.filter(g => (stock[g] ?? 0) > 0)
   .map(g => `${fmt(stock[g]!)} ${names[g].toLowerCase()}`).join(' · ');
+function relationSection(t: Town, report?: TownReport): string {
+  if (t.id !== 'port' && t.id !== 'peak') return '';
+  const relation = t.relation!;
+  const latest = game.lastFriendlyAction;
+  const actionNow = latest?.partnerId === t.id && latest.tick === game.state.tick ? latest : undefined;
+  const bonuses = getRelationBonuses(game.state, t.id);
+  const wait = Math.max(0, relation.cooldownUntilTick - game.state.tick);
+  const agreement = Math.max(0, relation.agreementUntilTick - game.state.tick);
+  const recentGifts = relation.recentGifts.filter(tick => tick > game.state.tick - RELATION_RULES.giftWindowTicks);
+  const giftWindowWait = recentGifts.length >= RELATION_RULES.maxRecentGifts
+    ? Math.max(0, recentGifts[0]! + RELATION_RULES.giftWindowTicks - game.state.tick) : 0;
+  const blocked = game.failed ? 'Partida terminada: reinicia para realizar acciones.' : game.playing ? 'Reloj en marcha: pausa para realizar acciones.' : wait ? `En espera: faltan ${wait} turnos (ticks).` : '';
+  const controls = (kind: FriendlyActionKind, label: string, cost: string, detail: string) => {
+    const reason = blocked
+      || (kind === 'agreement' && agreement ? `Acuerdo ya activo durante ${agreement} turnos más.` : '')
+      || (kind === 'gift' && giftWindowWait ? `Límite de 2 envíos en ${RELATION_RULES.giftWindowTicks} turnos: faltan ${giftWindowWait} turnos.` : '');
+    return `<div class="friendly-action"><h4>${label}</h4><p id="${kind}-terms"><b>Coste: ${cost}.</b> ${detail}</p>
+      <button id="friendly-${kind}" type="button" data-friendly="${kind}" aria-describedby="${kind}-terms ${kind}-reason" ${reason ? 'disabled' : ''}>${label}</button>
+      <p id="${kind}-reason" class="small">${reason || 'Disponible con confirmación del coste.'}</p>
+      ${pendingFriendly === kind && !reason ? `<div class="friendly-confirm"><p>Confirmar ${label.toLowerCase()} a ${esc(t.name)}: se descontarán <b>${cost}</b> de Valle Verde ahora.</p><button id="friendly-confirm-${kind}" type="button" data-confirm-friendly="${kind}">Confirmar: pagar ${cost}</button> <button id="friendly-cancel" type="button" data-cancel-friendly="${kind}">Cancelar</button></div>` : ''}</div>`;
+  };
+  return `<section class="partner-relation" aria-labelledby="relation-title"><h3 id="relation-title">Relación e influencia indirecta</h3>
+    <p><b>${RELATION_LABELS[relation.tier]} · ${fmt(relation.score)}/100</b>${agreement ? ` · Acuerdo preferente activo: ${agreement} turnos restantes` : ''}.</p>
+    <p>Variación del último turno: ${report?.relation ? `${report.relation.delta > 0 ? '+' : ''}${fmt(report.relation.delta)}` : 'sin medir'}.</p>
+    <ul>${(report?.relation?.causes ?? ['Relación inicial neutral. Avanza un turno para consultar sus causas.']).map(c => `<li>${esc(c)}</li>`).join('')}</ul>
+    ${actionNow ? `<p>Acción recién aplicada: ${actionNow.relation.delta > 0 ? '+' : ''}${fmt(actionNow.relation.delta)} afinidad.</p><ul>${actionNow.relation.causes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+    <h4>Bonificaciones activas</h4>${bonuses.descriptions.length ? `<ul>${bonuses.descriptions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p>Aún no hay bonificaciones activas. Son opcionales.</p>'}
+    <p class="hint">Estas acciones son opcionales: no controlas al socio, sus edificios, puestos ni políticas. No es obligatorio comerciar ni conseguir afinidad para ganar en Valle Verde.</p>
+    ${controls('gift', 'Envío solidario', '6 pan', '+8 afinidad; +4 si es el segundo envío en 30 turnos (máximo dos). Llegada: 1 turno. Espera: 10 turnos compartida entre acciones.')}
+    ${controls('agreement', 'Acuerdo preferente', '12 monedas', 'Transferidas al socio. +4 afinidad, hasta 10 % de descuento y +2 de caudal de ruta. Duración: 15 turnos. Espera: 15 turnos compartida entre acciones.')}
+    <p id="friendly-status" tabindex="-1" role="${friendlyError ? 'alert' : 'status'}">${esc(friendlyMessage)}</p>
+  </section>`;
+}
 function neighborDecisions(town: Town, report?: TownReport): string {
   if (!town.autonomous) return '';
   const a = town.autonomy, decisions = report?.autonomy;
@@ -161,7 +197,7 @@ function render() {
   renderReserveNote();
   el('goal').textContent = game.failed ? 'Fracaso: Valle Verde ha quedado vacía. Reinicia para volver a jugar.' : `${game.won ? `¡Objetivo conseguido! 10/10. Racha actual: ${game.streak} turnos` : `${game.streak}/10 turnos seguidos`} · Valle Verde: ${valley.village.population} habitantes · mínimo 12 al inicio y cierre`;
   el<HTMLProgressElement>('progress').value = game.failed ? 0 : game.won ? 10 : Math.min(10, game.streak);
-  if (!el('towns').children.length) el('towns').innerHTML = `<div class="local-choice"><button data-town="valley"></button></div><div class="external-partners"><h3>Socios externos · solo consulta</h3>${game.state.towns.filter(t => t.id !== 'valley').map(t => `<button data-town="${esc(t.id)}"></button>`).join('')}</div>`;
+  if (!el('towns').children.length) el('towns').innerHTML = `<div class="local-choice"><button data-town="valley"></button></div><div class="external-partners"><h3>Socios externos · influencia indirecta</h3>${game.state.towns.filter(t => t.id !== 'valley').map(t => `<button data-town="${esc(t.id)}"></button>`).join('')}</div>`;
   for (const t of game.state.towns) {
     const button = el('towns').querySelector<HTMLButtonElement>(`[data-town="${t.id}"]`)!;
     button.setAttribute('aria-pressed', String(selected === t.id));
@@ -169,17 +205,19 @@ function render() {
     const expanded = actions?.some(a => ['housing', 'food-capacity', 'storage'].includes(a.kind));
     const adjusted = actions?.filter(a => a.kind !== 'steady').length ?? 0;
     const activity = expanded ? 'Se amplió este turno' : adjusted ? `${adjusted} ${adjusted === 1 ? 'ajuste propio' : 'ajustes propios'} este turno` : actions ? 'Sin ajustes este turno' : 'Decisiones aún sin medir';
-    button.innerHTML = `<span>${esc(t.name)}</span><small>${t.id === 'valley' ? 'Tu ciudad' : 'Socio externo · autosuficiente'}</small><strong>${t.village.population} habitantes</strong><small>Pan consumido: ${pct(game.report?.towns[t.id]?.local.coverage.bread)}</small>${t.autonomous ? `<small class="partner-activity">${activity}</small>` : ''}`;
+    button.innerHTML = `<span>${esc(t.name)}</span><small>${t.id === 'valley' ? 'Tu ciudad' : 'Socio externo · autosuficiente'}</small><strong>${t.village.population} habitantes</strong><small>Pan consumido: ${pct(game.report?.towns[t.id]?.local.coverage.bread)}</small>${t.relation ? `<small class="partner-affinity">${RELATION_LABELS[t.relation.tier]} · ${fmt(t.relation.score)}/100${game.state.tick < t.relation.agreementUntilTick ? ' · Acuerdo preferente activo' : ''}</small>` : ''}${t.autonomous ? `<small class="partner-activity">${activity}</small>` : ''}`;
   }
   const t = game.state.towns.find(t => t.id === selected)!, v = t.village, r = game.report?.towns[t.id], d = r?.local.demography;
   const reserved = game.state.cargo.filter(c => c.to === t.id).reduce((sum, c) => sum + goods.reduce((a, g) => a + c.stock[g], 0), 0);
   let available = v.population;
   const assignments = [...v.buildings].sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id)).map(b => { const workers = Math.min(available, b.jobs); available -= workers; return { b, workers }; });
+  const focusedInspectorId = inspectorTown === selected && el('inspector').contains(document.activeElement) ? document.activeElement?.id : undefined;
   const previousTables = [...el('inspector').querySelectorAll<HTMLDivElement>('.table-wrap')];
   const scroll = inspectorTown === selected ? previousTables.map(table => table.scrollLeft) : [];
   const focusedTable = inspectorTown === selected ? previousTables.findIndex(table => table === document.activeElement) : -1;
   el('inspector').innerHTML = `<h2>${esc(t.name)} <small>${t.id === 'valley' ? 'Tu ciudad' : 'Socio externo · gestión autónoma · solo consulta'}</small></h2><div class="stats"><p>Habitantes / viviendas<strong>${v.population} / ${v.housing}</strong></p><p>Tesorería<strong>${fmt(t.cash)} monedas</strong></p><p>Almacén / capacidad<strong>${fmt(goods.reduce((a, g) => a + v.stock[g], 0))} / ${fmt(v.capacity)}</strong></p><p>Espacio reservado a llegadas<strong>${fmt(reserved)}</strong></p></div>
   <p>Pan del último turno: <b>${pct(r?.local.coverage.bread)}</b> · Cobertura acumulada de ${d?.samples ?? 0}/${v.demography.window} turnos: <b>${pct(d?.coverage.bread)}</b></p><p>${d ? esc(reasons[d.reason] ?? d.reason) : 'Avanza un turno para medir el consumo real.'} Plazas de vivienda libres: ${Math.max(0, v.housing - v.population)}.</p>
+  ${relationSection(t, r)}
   ${neighborDecisions(t, r)}
   <div class="table-wrap"><table><caption>Cobertura de necesidades</caption><thead><tr><th>Necesidad</th><th>Último turno</th><th>Ventana de consumo</th></tr></thead><tbody>${(['bread', 'salt', 'tools'] as const).map(g => `<tr><th>${names[g]}</th><td>${pct(r?.local.coverage[g])}</td><td>${pct(d?.coverage[g])}</td></tr>`).join('')}</tbody></table></div>
   <div class="table-wrap"><table><caption>Bienes · flujos del último turno</caption><thead><tr><th>Bien</th><th>Stock</th><th>Cotización</th><th>Producción</th><th>Insumos</th><th>Consumo</th></tr></thead><tbody>${goods.map(g => `<tr><th>${names[g]}</th><td>${fmt(v.stock[g])}</td><td>${game.report ? fmt(game.report.quotes[t.id]![g]) : '—'}</td><td>${r ? fmt(r.local.produced[g]) : '—'}</td><td>${r ? fmt(r.local.inputs[g]) : '—'}</td><td>${r ? fmt(r.local.consumed[g]) : '—'}</td></tr>`).join('')}</tbody></table></div>
@@ -188,8 +226,9 @@ function render() {
   <h3>Resultado de producción</h3>${r ? r.local.production.map(p => `<p>${esc(buildingName(p.id))}: ${p.workers} asignados, ${p.batches} tandas. ${p.stopped ? stopped[p.stopped] : 'Producción completa'}.</p>`).join('') : '<p>Sin medir.</p>'}
   ${r && Object.keys(r.failed).length ? `<h3>Compras pendientes</h3>${goods.filter(g => r.failed[g]).map(g => `<p>${names[g]}: ${failures[r.failed[g]!]}</p>`).join('')}` : ''}`;
   el('inspector').querySelectorAll<HTMLDivElement>('.table-wrap').forEach((table, i) => { table.tabIndex = 0; table.scrollLeft = scroll[i] ?? 0; if (i === focusedTable) table.focus({ preventScroll: true }); });
+  if (focusedInspectorId) document.getElementById(focusedInspectorId)?.focus({ preventScroll: true });
   inspectorTown = selected;
-  el('cargo').innerHTML = game.state.cargo.length ? `<ul>${game.state.cargo.map(c => `<li><b>${esc(game.state.towns.find(t => t.id === c.from)!.name)} → ${esc(game.state.towns.find(t => t.id === c.to)!.name)}</b>: ${goods.filter(g => c.stock[g] > 0).map(g => `${names[g]} ${fmt(c.stock[g])}`).join(', ')} · llegada turno ${c.eta} (en ${c.eta - game.state.tick})</li>`).join('')}</ul>` : '<p>No hay cargas en tránsito.</p>';
+  el('cargo').innerHTML = game.state.cargo.length ? `<ul>${game.state.cargo.map(c => `<li class="${c.kind === 'gift' ? 'gift-cargo' : 'trade-cargo'}"><b>${c.kind === 'gift' ? 'Envío solidario · ' : 'Comercio · '}${esc(game.state.towns.find(t => t.id === c.from)!.name)} → ${esc(game.state.towns.find(t => t.id === c.to)!.name)}</b>: ${goods.filter(g => c.stock[g] > 0).map(g => `${names[g]} ${fmt(c.stock[g])}`).join(', ')} · llegada turno ${c.eta} (en ${c.eta - game.state.tick})</li>`).join('')}</ul>` : '<p>No hay cargas en tránsito.</p>';
   el('cargo').innerHTML += `<div class="routes">${game.state.routes.map(route => `<p>${esc(game.state.towns.find(t => t.id === route.a)!.name)} ↔ ${esc(game.state.towns.find(t => t.id === route.b)!.name)}: ${route.capacity} unidades por dirección y turno · viaje ${route.delay} turno.</p>`).join('')}</div>`;
   el('log').innerHTML = game.log.map(s => `<li>${esc(s)}</li>`).join('');
   document.querySelectorAll<HTMLElement>('.table-wrap').forEach(wrap => { wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); if (!wrap.hasAttribute('aria-label')) wrap.setAttribute('aria-label', `${wrap.querySelector('caption')?.textContent ?? 'Datos'}, tabla desplazable`); });
@@ -240,13 +279,30 @@ el('trade-policy').addEventListener('submit', event => {
     el('trade-status').textContent = 'Comercio aplicado. Se usará en el próximo turno.';
   });
 });
-el('towns').addEventListener('click', event => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-town]'); if (button) { selected = button.dataset.town!; render(); el('towns').querySelector<HTMLButtonElement>(`[data-town="${selected}"]`)?.focus(); } });
+el('inspector').addEventListener('click', event => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+  if (!button || button.disabled) return;
+  const action = button.dataset.friendly as FriendlyActionKind | undefined;
+  const confirm = button.dataset.confirmFriendly as FriendlyActionKind | undefined;
+  const cancel = button.dataset.cancelFriendly as FriendlyActionKind | undefined;
+  if (action) {
+    pendingFriendly = action; friendlyMessage = ''; friendlyError = false;
+    render(); el(`friendly-confirm-${action}`).focus({ preventScroll: true });
+  } else if (confirm && pendingFriendly === confirm) {
+    try { friendlyMessage = game.friendlyAction(selected, confirm).message; friendlyError = false; }
+    catch (error) { friendlyMessage = error instanceof Error ? error.message : 'No se pudo completar la acción.'; friendlyError = true; }
+    pendingFriendly = undefined; render(); el('friendly-status').focus({ preventScroll: true });
+  } else if (cancel) {
+    pendingFriendly = undefined; render(); el(`friendly-${cancel}`).focus({ preventScroll: true });
+  }
+});
+el('towns').addEventListener('click', event => { const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-town]'); if (button) { selected = button.dataset.town!; pendingFriendly = undefined; friendlyMessage = ''; friendlyError = false; render(); el('towns').querySelector<HTMLButtonElement>(`[data-town="${selected}"]`)?.focus(); } });
 let elapsed = 0;
-el('play').onclick = () => act(() => { game.playing = !game.playing; elapsed = 0; });
+el('play').onclick = () => act(() => { game.playing = !game.playing; pendingFriendly = undefined; elapsed = 0; });
 el('one').onclick = () => act(() => game.step());
 el('five').onclick = () => act(() => game.step(5));
 el('speed').onchange = () => { game.speed = Number(el<HTMLSelectElement>('speed').value) as 1 | 2 | 4; elapsed = 0; };
-function reset() { act(() => { game.reset(el<HTMLSelectElement>('scenario').value as Scenario); selected = 'valley'; elapsed = 0; syncFields(); el('policy-status').textContent = ''; el('trade-status').textContent = ''; }); }
+function reset() { act(() => { game.reset(el<HTMLSelectElement>('scenario').value as Scenario); selected = 'valley'; pendingFriendly = undefined; friendlyMessage = ''; friendlyError = false; elapsed = 0; syncFields(); el('policy-status').textContent = ''; el('trade-status').textContent = ''; }); }
 el('reset').onclick = reset;
 el('scenario').onchange = reset;
 setInterval(() => { if (game.playing) { elapsed += 100; if (elapsed >= 1000 / game.speed) { elapsed -= 1000 / game.speed; act(() => game.step()); } } }, 100);

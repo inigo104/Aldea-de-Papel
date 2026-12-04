@@ -1,4 +1,4 @@
-import { advanceRegion } from './region.js';
+import { advanceRegion, getRelationBonuses, RELATION_LABELS } from './region.js';
 import { createRegion } from './region-scenario.js';
 import { normalize } from './population.js';
 import { emptyStock, goods } from './engine.js';
@@ -15,14 +15,18 @@ let state = createRegion();
 const window = Math.min(ticks, 250);
 const net: Record<string, number> = Object.fromEntries(state.towns.map(t => [t.id, 0]));
 const consumption = { bread: 0, salt: 0, tools: 0 };
+const projectNames = { housing: 'vivienda', 'food-capacity': 'alimento', storage: 'almacén' };
 const totals = Object.fromEntries(state.towns.map(t => [t.id,
   { consumed: emptyStock(), demand: emptyStock(), sales: 0, purchases: 0,
-    finalBread: 0, finalBreadDemand: 0, hunger: 0, spent: emptyStock() }]));
+    finalBread: 0, finalBreadDemand: 0, hunger: 0, spent: emptyStock(), projects: [] as string[], firstGrowth: null as number | null }]));
 for (let tick = 0; tick < ticks; tick++) {
   const result = advanceRegion(state, { trade });
   for (const t of state.towns) {
     const r = result.report.towns[t.id]!;
     const stats = totals[t.id]!;
+    for (const a of r.autonomy?.actions ?? []) if (a.cost && a.kind in projectNames)
+      stats.projects.push(`${result.state.tick}: ${projectNames[a.kind as keyof typeof projectNames]}`);
+    if (stats.firstGrowth === null && r.local.demography.reason === 'growth') stats.firstGrowth = result.state.tick;
     if (r.local.demography.reason === 'hunger' || r.local.demography.reason === 'emigration') stats.hunger++;
     for (const g of goods)
       stats.spent[g] = normalize(stats.spent[g] + (r.autonomy?.spent[g] ?? 0));
@@ -58,4 +62,15 @@ console.table(state.towns.map(t => ({ pueblo: t.name, panProducido: totals[t.id]
   almacén: Object.values(t.village.stock).reduce((a, x) => normalize(a + x), 0), capacidad: t.village.capacity,
   ampliaciones: t.autonomy?.expansions ?? 0, maderaInvertida: totals[t.id]!.spent.wood,
   herramientasInvertidas: totals[t.id]!.spent.tools })));
+console.table(state.towns.filter(t => t.id !== 'valley').map(t => ({ pueblo: t.name,
+  proyectos: totals[t.id]!.projects.join(' · ') || 'ninguno', primerCrecimiento: totals[t.id]!.firstGrowth ?? 'ninguno' })));
 console.log(`Cargas en tránsito: ${state.cargo.length}. Llegadas previstas: ${[...new Set(state.cargo.map(c => c.eta))].join(', ') || 'ninguna'}.`);
+
+console.log('Relación y oportunidades opcionales con Valle Verde (caudal extra máximo +4; descuento máximo 10 %):');
+console.table(state.towns.filter(t => t.id !== 'valley').map(t => {
+  const bonuses = getRelationBonuses(state, t.id);
+  return { socio: t.name, relación: t.relation ? RELATION_LABELS[t.relation.tier] : 'Neutral',
+    afinidad: t.relation?.score ?? 50, descuento: `${bonuses.discount * 100} %`,
+    caudalExtra: bonuses.routeCapacityExtra, poblaciónAdicional: bonuses.growthPopulation,
+    esperaHasta: t.relation?.cooldownUntilTick ?? 0, acuerdoHasta: t.relation?.agreementUntilTick ?? 0 };
+}));

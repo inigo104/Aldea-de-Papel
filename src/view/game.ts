@@ -1,4 +1,4 @@
-import { advanceRegion, createRegion, validateRegion, type RegionReport } from '../sim/region.js';
+import { advanceRegion, createRegion, validateRegion, performFriendlyAction, type FriendlyActionKind, type FriendlyActionResult, type RegionReport } from '../sim/region.js';
 import { goods, type Good } from '../sim/engine.js';
 import { normalize } from '../sim/population.js';
 import { construct, construction, demolish, initialPlots, type Tool } from './settlement.js';
@@ -25,6 +25,7 @@ export interface Controls { farmJobs: number; bakeryJobs: number; farmPriority: 
 export class Game {
   state = createRegion();
   report?: RegionReport;
+  lastFriendlyAction?: FriendlyActionResult;
   playing = false;
   speed: 1 | 2 | 4 = 1;
   streak = 0;
@@ -59,11 +60,22 @@ export class Game {
       p.breadReserveTicks = 6; p.target.bread = 60;
     }
     validateRegion(this.state);
+    this.lastFriendlyAction = undefined;
     this.report = undefined; this.playing = false; this.streak = 0; this.won = false; this.failed = false;
     this.history = [];
     this.log = [`Partida pausada. ${scenarios[scenario].hint}`];
   }
   note(message: string) { this.log.unshift(`Turno ${this.state.tick}: ${message}`); this.log.length = Math.min(this.log.length, 24); }
+  friendlyAction(partnerId: string, action: FriendlyActionKind): FriendlyActionResult {
+    if (this.failed) throw new Error('La partida ha terminado. Reinicia para realizar acciones amistosas.');
+    if (this.playing) throw new Error('Pausa los turnos automáticos para realizar una acción amistosa.');
+    const next = performFriendlyAction(this.state, partnerId, action);
+    this.state = next.state;
+    this.lastFriendlyAction = next.effect;
+    const partner = this.state.towns.find(t => t.id === partnerId)!;
+    this.note(`${partner.name}: ${next.effect.message}`);
+    return next.effect;
+  }
   place(index: number, tool: Tool) {
     if (this.failed) throw new Error('La partida ha terminado. Reinicia para construir.');
     if (this.playing) throw new Error('Pausa los turnos automáticos para diseñar la aldea.');
