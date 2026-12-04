@@ -1,7 +1,7 @@
 import { advanceRegion } from './region.js';
 import { createRegion } from './region-scenario.js';
 import { normalize } from './population.js';
-import { emptyStock } from './engine.js';
+import { emptyStock, goods } from './engine.js';
 
 const args = process.argv.slice(2);
 const ticks = Number(args.find(a => a !== '--no-trade') ?? 1000);
@@ -16,12 +16,16 @@ const window = Math.min(ticks, 250);
 const net: Record<string, number> = Object.fromEntries(state.towns.map(t => [t.id, 0]));
 const consumption = { bread: 0, salt: 0, tools: 0 };
 const totals = Object.fromEntries(state.towns.map(t => [t.id,
-  { consumed: emptyStock(), demand: emptyStock(), sales: 0, purchases: 0 }]));
+  { consumed: emptyStock(), demand: emptyStock(), sales: 0, purchases: 0,
+    finalBread: 0, finalBreadDemand: 0, hunger: 0, spent: emptyStock() }]));
 for (let tick = 0; tick < ticks; tick++) {
   const result = advanceRegion(state, { trade });
   for (const t of state.towns) {
     const r = result.report.towns[t.id]!;
     const stats = totals[t.id]!;
+    if (r.local.demography.reason === 'hunger' || r.local.demography.reason === 'emigration') stats.hunger++;
+    for (const g of goods)
+      stats.spent[g] = normalize(stats.spent[g] + (r.autonomy?.spent[g] ?? 0));
     for (const g of ['bread', 'salt', 'tools'] as const) consumption[g] = normalize(consumption[g] + r.local.consumed[g]);
     for (const g of ['bread', 'salt', 'tools'] as const) {
       stats.consumed[g] = normalize(stats.consumed[g] + r.local.consumed[g]);
@@ -31,6 +35,8 @@ for (let tick = 0; tick < ticks; tick++) {
       net[t.id] = normalize(net[t.id]! + r.cash.sales - r.cash.purchases);
       stats.sales = normalize(stats.sales + r.cash.sales);
       stats.purchases = normalize(stats.purchases + r.cash.purchases);
+      stats.finalBread = normalize(stats.finalBread + r.local.produced.bread);
+      stats.finalBreadDemand = normalize(stats.finalBreadDemand + t.village.population * (t.village.demandPerPerson.bread ?? 0));
     }
   }
   state = result.state;
@@ -46,4 +52,10 @@ console.table(state.towns.map(t => ({ pueblo: t.name,
     totals[t.id]!.demand[g] > 0 ? `${(100 * totals[t.id]!.consumed[g] / totals[t.id]!.demand[g]).toFixed(1)}%` : 'n/a'])),
 })));
 console.log('Consumo regional acumulado:', consumption);
+console.log(`Producción propia de pan frente a demanda: últimos ${window} ticks. El comercio completa la parte opcional.`);
+console.table(state.towns.map(t => ({ pueblo: t.name, panProducido: totals[t.id]!.finalBread,
+  panDemandado: totals[t.id]!.finalBreadDemand, turnosConHambre: totals[t.id]!.hunger,
+  almacén: Object.values(t.village.stock).reduce((a, x) => normalize(a + x), 0), capacidad: t.village.capacity,
+  ampliaciones: t.autonomy?.expansions ?? 0, maderaInvertida: totals[t.id]!.spent.wood,
+  herramientasInvertidas: totals[t.id]!.spent.tools })));
 console.log(`Cargas en tránsito: ${state.cargo.length}. Llegadas previstas: ${[...new Set(state.cargo.map(c => c.eta))].join(', ') || 'ninguna'}.`);
